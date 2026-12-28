@@ -179,13 +179,15 @@ class Chat:
         self.wake.set()
         return saved
 
-    def send(self, message, request_id, thread_id=None, remember=True):
+    def send(self, message, request_id, thread_id=None, remember=True, *, _secondary_scope=None):
         if sensitive(message) or "\x00" in message:
             raise ValueError("疑似包含凭据或异常字符，未发送、未保存。请先移除敏感信息。")
         with self.lock:
-            previous = self.store.by_request(request_id, reject_deleted=True)
+            previous = self.store.by_request(
+                request_id, reject_deleted=True, secondary_scope=_secondary_scope
+            )
             if previous:
-                if previous["model"] == INBOX_MODEL or previous.get("channel") == "qq":
+                if previous["model"] == INBOX_MODEL or previous.get("channel") or _secondary_scope:
                     raise ValueError("请求编号已被其他入口使用。")
                 # Reuse append's transactional payload check for duplicate request IDs.
                 return self.store.append(
@@ -196,7 +198,9 @@ class Chat:
                     request_id,
                     False if previous["model"] == PLUGIN_MODEL else remember,
                 )
-            return self._reply(message, request_id, thread_id, remember)
+            return self._reply(
+                message, request_id, thread_id, remember, secondary_scope=_secondary_scope
+            )
 
     def _official_guest(self, peer, thread_id, message, request_id):
         # Keep only a selectable identity challenge slot. Guest text and output never
@@ -259,9 +263,20 @@ class Chat:
             turn = self._reply(message, request_id, thread_id, True, qq_peer=peer, confirmed=confirmed)
             return {**turn, "replayed": False}
 
-    def _reply(self, message, request_id, thread_id, remember, *, qq_peer=None, confirmed=None):
+    def _reply(
+        self,
+        message,
+        request_id,
+        thread_id,
+        remember,
+        *,
+        qq_peer=None,
+        confirmed=None,
+        secondary_scope=None,
+    ):
         """Share one retrieval, generation and commit path across interactive chat channels."""
-        history = self.store.context(thread_id, qq_peer=qq_peer) if thread_id else []
+        route = {"qq_peer": qq_peer, "secondary_scope": secondary_scope}
+        history = self.store.context(thread_id, **route) if thread_id else []
         history = [
             t
             for t in history
@@ -278,7 +293,7 @@ class Chat:
         observed = care.observe(self.memory, message, thread_id, qq, versions.identity)
         if observed and thread_id and not ambiguous:
             # Completing or pausing a follow-up can itself retire the preceding reply.
-            current = {r["id"] for r in self.store.context(thread_id, qq_peer=qq_peer)}
+            current = {r["id"] for r in self.store.context(thread_id, **route)}
             history = [t for t in history if t["id"] in current]
         if not ambiguous and not observed:
             pick = care.offer(self.memory, message, thread_id, qq, versions.identity)
@@ -328,6 +343,7 @@ class Chat:
             followup=pick,
             new_thread_id=fresh_id,
             _qq_peer=qq_peer,
+            _secondary_scope=secondary_scope,
         )
         if remember:
             self.wake.set()

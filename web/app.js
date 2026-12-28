@@ -71,9 +71,16 @@ function truncate(text, limit = 55) {
   const str = String(text ?? "").replace(/\s+/g, " ").trim();
   return str.length > limit ? str.slice(0, limit) + "…" : str;
 }
+function qqChannel(channel) {
+  return channel === "secondary" ? "QQ 小号" : channel === "qq" ? "QQ" : "";
+}
+function qqPrivate(channel) {
+  return channel === "secondary" ? "QQ 小号私聊" : channel === "qq" ? "QQ 私聊" : "";
+}
 function sourceName(rec) {
-  if (rec.channel !== "qq" && rec.conversation?.channel !== "qq") return rec.source;
-  return rec.source && rec.source !== "QQ 私聊" ? "QQ 私聊 · " + rec.source : "QQ 私聊";
+  const source = qqPrivate(rec.channel) || qqPrivate(rec.conversation?.channel);
+  if (!source) return rec.source;
+  return rec.source && rec.source !== source ? source + " · " + rec.source : source;
 }
 function sourceLabel(rec) {
   return [actors[rec.actor], sourceName(rec), date(rec.updated_at || rec.created_at, true)].filter(Boolean).join(" · ");
@@ -573,7 +580,7 @@ async function detail(id) {
     if (r.conversation) {
       const origin = r.conversation;
       nodes.push(el("h3", "section-label", r.version > 1 ? "更正前的聊天原话" : "聊天原话"), el("p", "quote", origin.quote),
-        button("text-btn go-parent", (origin.channel === "qq" ? "查看 QQ 原对话" : "查看原对话") + " · " + date(origin.created_at, true), () => {
+        button("text-btn go-parent", (qqChannel(origin.channel) ? "查看 " + qqChannel(origin.channel) + " 原对话" : "查看原对话") + " · " + date(origin.created_at, true), () => {
           sheet.close();
           chats.open(origin.thread_id, origin.turn_id, origin.channel);
         }, "goto"));
@@ -781,14 +788,15 @@ async function previewForget(r) {
   const seq = dialog("忘记这条记忆？", [el("div", "loader", "正在检查关联内容…")]);
   const path = "memories/" + r.id + "/forget";
   try {
-    const {ids} = await api(path, "POST", {confirm: false});
+    const {ids, versions} = await api(path, "POST", {confirm: false});
+    if (versions[0] !== r.version) throw new Error("记忆已变化，请重新打开记录后再预览。");
     if (seq !== session.dialogSeq || !sheet.open) return;
     const preview = el("p", "warning", (r.conversation
       ? "将删除该条共享记忆，原聊天保留。删除整段聊天可同时移除该会话的记忆。"
       : "将删除这条记忆及其历史版本。") +
       (ids.length > 1 ? "同时删除 " + (ids.length - 1) + " 条关联记录。" : "") + "此操作无法撤销。");
     const apply = button("button destructive", "确认忘记", () =>
-      mutate(() => api(path, "POST", {confirm: true, expected_ids: ids}), "已删除 " + ids.length + " 条记录"));
+      mutate(() => api(path, "POST", {confirm: true, expected_ids: ids, expected_versions: versions}), "已删除 " + ids.length + " 条记录"));
     dialog("忘记这条记忆？", [el("p", "quote", truncate(r.text, 180)), preview],
       [button("button", "取消", () => detail(r.id)), apply]);
   } catch (err) {
@@ -817,8 +825,11 @@ const chats = (() => {
 
   function controls() {
     const t = active;
-    const readOnly = t.channel === "qq";
+    const channel = qqChannel(t.channel);
+    const readOnly = !!channel;
     byId("qq-thread").hidden = !readOnly;
+    byId("qq-thread-official").hidden = t.channel !== "qq";
+    byId("qq-thread-secondary").hidden = t.channel !== "secondary";
     byId("chat-dock").hidden = readOnly;
     message.disabled = readOnly;
     composer.classList.toggle("busy", !!t.sending);
@@ -828,7 +839,7 @@ const chats = (() => {
     count.hidden = message.value.length < 2500;
     count.textContent = message.value.length + " / 3000";
     if (session.page !== "chat") return;
-    byId("page-name").textContent = readOnly ? "QQ · " + (t.title || "私聊") : t.title || pages.chat;
+    byId("page-name").textContent = readOnly ? channel + " · " + (t.title || "私聊") : t.title || pages.chat;
     byId("delete-chat").hidden = !t.id || !!t.loading || !!t.error;
     byId("delete-chat").disabled = !!t.sending || !!t.retries.size;
   }
@@ -927,7 +938,7 @@ const chats = (() => {
         ? {...item, title: item.turn_count > 1 ? "官方 QQ 私聊" : item.title, guestSlot: true} : item);
       qq.history(items);
       window.workspace?.history(items);
-      if (background && active.channel === "qq" && !active.loading && !active.retries.size) {
+      if (background && qqChannel(active.channel) && !active.loading && !active.retries.size) {
         const current = items.find(entry => entry.id === active.id);
         const changed = current && (current.turn_count !== active.turns.length || current.updated_at !== active.updatedAt);
         if (changed || (!current && !active.error)) read(active, !!active.error);
@@ -942,9 +953,10 @@ const chats = (() => {
         btn.dataset.id = entry.id;
         const count = entry.guestSlot ? Math.max(0, entry.turn_count - 1) : entry.turn_count;
         btn.title = [entry.title, count + " 轮", date(entry.updated_at, true)].join(" · ");
-        if (entry.channel === "qq") {
-          btn.append(el("span", "qq-tag", "QQ"));
-          btn.title = "QQ 私聊 · " + btn.title;
+        const channel = qqChannel(entry.channel);
+        if (channel) {
+          btn.append(el("span", "qq-tag", channel));
+          btn.title = qqPrivate(entry.channel) + " · " + btn.title;
         }
         btn.append(el("span", "", entry.title));
         list.append(btn);
@@ -1101,11 +1113,12 @@ const chats = (() => {
       node.append(receipt, user, meta(t, turn));
       return node;
     }
-    user.setAttribute("aria-label", turn.channel === "qq" ? "QQ 私聊消息" : "我");
+    const channel = qqChannel(turn.channel);
+    user.setAttribute("aria-label", channel ? qqPrivate(turn.channel) + "消息" : "我");
     node.append(user);
     const heading = el("div", "identity");
     heading.append(mark(), el("strong", "", "Everything"));
-    if (turn.channel === "qq") heading.append(el("span", "qq-tag", "QQ"));
+    if (channel) heading.append(el("span", "qq-tag", channel));
     if (turn.model) heading.append(el("span", "mode", turn.model === "本地插件" ? "历史查询" : turn.model));
     if (turn.created_at) heading.append(el("time", "", date(turn.created_at, true)));
     node.append(heading);
@@ -1198,7 +1211,8 @@ const chats = (() => {
       t.title = data.title;
       t.updatedAt = data.updated_at;
       t.turns = data.turns;
-      if (data.channel === "qq" || t.turns.some(turn => turn.channel === "qq")) t.channel = "qq";
+      if (qqChannel(data.channel)) t.channel = data.channel;
+      else if (qqChannel(t.turns[0]?.channel)) t.channel = t.turns[0].channel;
       if (t.channel === "qq" && t.turns.length > 1 && isQQSlot(t.turns[0])) t.title = "官方 QQ 私聊";
       if (old.some((turn, i) => pending(turn) && t.turns[i] && !pending(t.turns[i]))) afterSummary();
       if (initial || old.length !== t.turns.length || old.some((v, i) => v.id !== t.turns[i].id)) {
@@ -1237,7 +1251,7 @@ const chats = (() => {
     active.draft = message.value;
     if (!active.id && !active.sending && id) unsent = active;
     active = id ? threads.get(id) || create(id) : unsent || create(null);
-    if (channel === "qq") active.channel = "qq";
+    if (qqChannel(channel)) active.channel = channel;
     if (!id) unsent = null;
     if (id) threads.set(id, active);
     message.value = active.draft;
@@ -1281,7 +1295,7 @@ const chats = (() => {
   }
   async function send(text = message.value.trim()) {
     const t = active;
-    if (t.channel === "qq" || !text || !session.info?.chat?.ready || t.loading || t.error || t.sending) return;
+    if (qqChannel(t.channel) || !text || !session.info?.chat?.ready || t.loading || t.error || t.sending) return;
     const previous = t.failed?.request;
     const reuse = previous?.message === text && previous.remember === remember.checked;
     const request = {
@@ -1327,7 +1341,7 @@ const chats = (() => {
     const seq = dialog("删除这段对话？", [el("div", "loader", "正在检查关联记忆…")]);
     const url = path(t) + "/forget";
     try {
-      const {turn_count, ids} = await api(url, "POST", {confirm: false});
+      const {turn_count, ids, versions} = await api(url, "POST", {confirm: false});
       if (seq !== session.dialogSeq || !sheet.open) return;
       const hasSlot = t.channel === "qq" && t.turns.some(isQQSlot);
       const count = hasSlot ? turn_count - 1 : turn_count;
@@ -1336,9 +1350,11 @@ const chats = (() => {
       const nodes = [el("p", "quote", t.title), el("p", "warning", warning)];
       if (t.channel === "qq") nodes.push(el("p", "source",
         "删除后，该会话的身份确认将失效。仅删除" + serviceHost() + "记录。QQ 中的聊天记录不会随之删除。"));
+      if (t.channel === "secondary") nodes.push(el("p", "source",
+        "仅删除" + serviceHost() + "记录。QQ 小号的身份确认和 QQ 中的聊天记录将保留。"));
       if (ids.length) nodes.push(el("p", "source", "涉及记忆 #" + ids.join("、#")));
       const apply = button("button destructive", "确认删除", () => mutate(async () => {
-        const result = await api(url, "POST", {confirm: true, expected_ids: ids, expected_count: turn_count});
+        const result = await api(url, "POST", {confirm: true, expected_ids: ids, expected_versions: versions, expected_count: turn_count});
         if (!result.deleted) throw new Error("对话已变更，请关闭窗口后重新预览。");
         ++t.seq;
         clearTimeout(t.timer);

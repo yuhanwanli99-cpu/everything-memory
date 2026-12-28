@@ -140,7 +140,12 @@ def test_persona_follows_source_version_feedback_and_forgetting(memory):
         change(memory, "confirm", id=rid, version=version)
         assert text in longterm.context(memory, "摘要")
     before = rev(memory)
-    memory.forget(rid, confirm=True, expected_ids=memory.forget(rid)["ids"])
+    memory.forget(
+        rid,
+        confirm=True,
+        expected_ids=memory.forget(rid)["ids"],
+        expected_versions=memory.forget(rid)["versions"],
+    )
     assert not longterm.overview(memory)["persona"]
     assert not longterm.context(memory, "你好")
     assert rev(memory) > before

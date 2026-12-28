@@ -263,7 +263,9 @@ def test_correction_invalidates_past_feedback_and_recent_pairs_then_forget_survi
     for stale in (original["user"], feedback["text"], ADVICE):
         assert stale not in str(chat.model.messages)
     preview = chat.memory.forget(rid)
-    chat.memory.forget(rid, confirm=True, expected_ids=preview["ids"])
+    chat.memory.forget(
+        rid, confirm=True, expected_ids=preview["ids"], expected_versions=preview["versions"]
+    )
     reopened = Chat(Memory(chat.memory.path, encoder=chat.memory.encoder), Daily(), Summarizer())
     final = reopened.send("香山徒步", "forgotten", thread_id=thread, remember=False)
     assert final["refs"] == []
@@ -276,7 +278,9 @@ def test_forgotten_followup_cannot_be_committed_during_generation(chat):
     plan = remember(chat, CAMERA, kind="plan")
     reversal = remember(chat, "后来没买。", thread=plan["thread_id"])
     rid = reversal["memory_id"]
-    chat.model.during_reply = lambda: chat.memory.forget(rid, confirm=True, expected_ids=[rid])
+    chat.model.during_reply = lambda: chat.memory.forget(
+        rid, confirm=True, expected_ids=[rid], expected_versions=[chat.memory.get(rid)["version"]]
+    )
     with pytest.raises(ValueError, match="依据的记忆已变化"):
         chat.send("胶片相机", "recheck", remember=False)
     assert reversal["user"] in str(sent_evidence(chat))

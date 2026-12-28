@@ -310,6 +310,8 @@ def _next_event(memory, row):
             if not shared or not (_actions(raw) & _actions(origin["quote"])):
                 return None
         item = memory._get(db, nxt["memory_id"])
+        if item.get("channel") != origin.get("channel"):
+            return None
         return item if item["version"] == 1 and item.get("conversation") else None
 
 
@@ -507,6 +509,8 @@ def _clip(text, query, size):
 def _source(row, thread, owner=None):
     origin = row.get("conversation")
     if origin and row["version"] == 1:
+        if origin.get("channel") == "secondary":
+            return "本人 QQ 小号原话"
         if origin.get("channel") == "qq":
             if origin["thread_id"] == owner:
                 return "本人已确认的 QQ 私聊原话"
@@ -712,6 +716,8 @@ def recall(memory, query, history=(), *, thread=None, roots=None, qq=False):
         entry = _entry(row, query, thread, 600 if len(roots) < 4 else 260, owner)
         if row.get("channel") == "qq":
             entry["会话来源"] = "QQ " + str(peers.setdefault(origin["thread_id"], len(peers) + 1))
+        elif row.get("channel") == "secondary":
+            entry["会话来源"] = "QQ 小号"
         quoted = origin and row["version"] == 1
         entry["记忆层"] = "对话原话" if quoted else "更正记录" if row["version"] > 1 else "长期记录"
         entry["自动分类（待核实）" if quoted else "记录类型"] = TYPES[row["kind"]]

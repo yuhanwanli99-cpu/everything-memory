@@ -292,6 +292,7 @@ def test_late_history_receipt_never_demotes_a_live_retry_to_idle_work(memory, se
     row = event(9, "茶室的窗户已经关好了。")
     assert not history.standalone(row["text"])
     group_summary.ingest(memory, live(row))
+    ((received,),) = read(memory, "SELECT created_at FROM group_summary_queue")
     selector.answer = TimeoutError("fixture")
     assert group_summary.work_once(memory, selector)
     assert history.ingest(memory, page(row, group=OTHER))["duplicate"] == 1
@@ -302,9 +303,9 @@ def test_late_history_receipt_never_demotes_a_live_retry_to_idle_work(memory, se
     assert not group_summary.work_once(memory, selector, review=True)
     assert group_summary.work_once(memory, selector)
     (record,) = longterm.overview(memory, "茶室")["social"]
-    assert record["quote"] == row["text"] and record["created_at"] != stamp()
+    assert record["quote"] == row["text"] and record["created_at"] == stamp()
     source = topics.original(memory, record["id"])["source"]
-    assert source["original_at"] == stamp() and source["created_at"] == record["created_at"]
+    assert source["original_at"] == stamp() and source["created_at"] == received
     counts = history.coverage(memory)
     assert counts["history_single"] == counts["history_review"] == 0
 

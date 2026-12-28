@@ -186,6 +186,7 @@ def test_recover_history_and_rescan(tmp_path, monkeypatch, checkpoint):
     image = tmp_path / "offline.db"
     digest = snapshot(Path(original.path), image)["sha256"]
     shutil.copyfile(image, standby / "fixture.db")
+    shutil.copyfile(original.journal, standby / original.journal.name)
     assert snapshot(standby / "fixture.db")["sha256"] == digest
 
     for name in (

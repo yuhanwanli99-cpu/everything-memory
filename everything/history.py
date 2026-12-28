@@ -51,6 +51,9 @@ def schema(db):
     cancellations = db.execute(
         "INSERT OR IGNORE INTO group_history_review_migrations VALUES(3)"
     ).rowcount
+    dates = db.execute("INSERT OR IGNORE INTO group_history_review_migrations VALUES(4)").rowcount
+    if dates and db.execute("SELECT 1 FROM group_history_source WHERE from_live=1 LIMIT 1").fetchone():
+        _apply_event_times(db)
     if (installed and not (upgrade or cancellations)) or not db.execute(
         "SELECT 1 FROM group_history_source LIMIT 1"
     ).fetchone():
@@ -222,6 +225,36 @@ def _item(data, now):
     return data["speaker"], data["event_id"], text, at, seq, group_summary._chatter(text)
 
 
+def _apply_event_times(db, source_id=None):
+    """Keep the indexed recall dates in sync without changing receipt times or queue order."""
+    # Only the one-time migration needs all reconciled live messages. Each new
+    # match is a primary-key lookup, including when a page is mostly duplicates.
+    where = "h.from_live=1" if source_id is None else "h.source_id=?"
+    params = () if source_id is None else (source_id,)
+    changed = db.execute(
+        f"""UPDATE longterm_group AS g SET created_at=h.original_at
+            FROM group_history_source h JOIN group_summary_queue q ON q.id=h.source_id
+            WHERE {where} AND (g.account,g.grp,g.speaker,g.event_id)=(q.account,q.grp,q.speaker,q.event_id)
+            AND g.created_at<>h.original_at""",
+        params,
+    ).rowcount
+    # A late timestamp can move either endpoint past another source. Recompute
+    # both from all references, including any still awaiting history.
+    changed += db.execute(
+        f"""UPDATE group_topic SET (started_at,ended_at)=(
+                SELECT min(coalesce(h.original_at,s.created_at)),max(coalesce(h.original_at,s.created_at))
+                FROM group_topic_ref r JOIN group_topic_source s ON s.id=r.source_id
+                LEFT JOIN group_history_source h ON h.source_id=s.id WHERE r.topic_id=group_topic.id
+            ) WHERE id IN (
+                SELECT r.topic_id FROM group_history_source h
+                JOIN group_topic_ref r ON r.source_id=h.source_id WHERE {where}
+            )""",
+        params,
+    ).rowcount
+    if changed:
+        db.execute("UPDATE longterm_meta SET revision=revision+1 WHERE id=1")
+
+
 def _store(db, scope, item, imported_at):
     speaker, event_id, text, at, seq, chatter = item
     keys = (*scope, speaker, event_id)
@@ -268,6 +301,8 @@ def _store(db, scope, item, imported_at):
                   VALUES(?,?,?,?,?,?,?)""",
         (source_id, *scope, seq, at, imported_at, int(row is not None)),
     )
+    if row:
+        _apply_event_times(db, source_id)
     return "duplicate" if row else "accepted"
 
 

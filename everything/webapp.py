@@ -79,6 +79,7 @@ class Result(Payload):
 class Forget(Payload):
     confirm: bool = False
     expected_ids: list[int] | None = None
+    expected_versions: list[int] | None = None
 
 
 class DeleteChat(Forget):
@@ -325,7 +326,9 @@ def create_app(memory, model=None, *, summary_model=None, qq=None):
             return chat.retry(rid)
         if action == "delete_chat":
             cmd = DeleteChat.model_validate(body)
-            if cmd.confirm and (cmd.expected_ids is None or cmd.expected_count is None):
+            if cmd.confirm and (
+                cmd.expected_ids is None or cmd.expected_count is None or cmd.expected_versions is None
+            ):
                 raise ValueError("请先预览聊天轮次和对应的记忆。")
             return chat.store.forget(rid, **cmd.model_dump())
         if action == "memories":
@@ -341,8 +344,7 @@ def create_app(memory, model=None, *, summary_model=None, qq=None):
             query = params.get("q", "").strip()
             kind = params.get("kind") or None
             if query:
-                hits = memory.search(query, limit=100, kind=kind)
-                return {"items": hits[offset : offset + limit], "total": len(hits)}
+                return memory.search_page(query, limit=limit, offset=offset, kind=kind)
             return {
                 "items": memory.list_records(limit=limit, offset=offset, kind=kind),
                 "total": memory.count(kind=kind),
@@ -357,7 +359,7 @@ def create_app(memory, model=None, *, summary_model=None, qq=None):
             return memory.outcome(rid, **Result.model_validate(body).model_dump())
         if action == "forget":
             cmd = Forget.model_validate(body)
-            if cmd.confirm and not cmd.expected_ids:
+            if cmd.confirm and (not cmd.expected_ids or not cmd.expected_versions):
                 raise ValueError("请先预览需要删除的记忆和反馈。")
             return memory.forget(rid, **cmd.model_dump())
         raise KeyError

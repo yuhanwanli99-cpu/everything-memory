@@ -158,6 +158,10 @@ uv sync --frozen --no-dev --python 3.12
 
 “忘记”会先预览影响范围，再一并移除这条记录、历史、关联反馈及检索索引。请先用样例尝试。重启不会补回已删除的样例。该功能管理应用内可访问的记录，不承诺清除系统备份或外部客户端已有的副本。
 
+删除预览按顺序列出 `ids` 与 `versions`。网页接口和可选的 MCP 删除工具都要将它们原样传回 `expected_ids` 和 `expected_versions`，整段聊天还要传回 `expected_count`。旧客户端遇到提示时请刷新后重新预览。
+
+**迁移数据库时请保留删除日志。** 首次打开文件库会在同一目录建立隐藏文件 `.erasures-<库标识>.sqlite3`。请将最新日志与数据库分开保管。恢复旧快照前要提供同一库的最新日志，缺少日志的新版快照无法直接打开。详见[恢复手册](deploy/BACKUP.md)。升级前的历史删除无法追溯。
+
 ## 接入 Agent
 
 只读工具 `memory_search` 可指定 `layer`。传 `personal` 查本人资料，传 `social` 查人物关系与群友摘录，传 `persona` 查交流偏好，传 `topics` 查群聊话题与互动线索。用 `memory_get` 指定归纳 ID 和 `layer="topics"` 可逐条核对出处。结果中的 `candidate` 仍待确认。未传该参数时沿用原检索范围。更新前已连接的客户端需要重连才能发现新参数。
@@ -175,7 +179,7 @@ uv sync --frozen --no-dev --python 3.12
 | `memory_capture` | 写入 text，默认 actor 为 agent。用 source 和 external_id 标识同一来源事件 |
 | `memory_revise` | 传 id、text、expected_version 和可选 reason。版本冲突需重新读取 |
 | `memory_outcome` | 传 target_id、text、actor、relation，推荐同时传 expected_version |
-| `memory_forget` | 本人管理端先预览，确认后在同一进程传入 confirm=true 和预览的完整 expected_ids |
+| `memory_forget` | 本人管理端先预览，确认后在同一进程传入 confirm=true 和预览的完整 expected_ids 和 expected_versions，编号或版本变化后须重新预览 |
 
 接入时可以直接让 Agent 执行以下任务，不需要更换原有系统提示词。
 

@@ -363,6 +363,8 @@ def materialize(sha):
             temp.replace(LIVE)
     ha_wire.sync_dir(LIVE.parent)
     require(digest(LIVE) == sha)
+    # The service can bootstrap a deletion ledger only from this verified replica.
+    write(LIVE.with_name(".ha-erasure-seed"), {"sha": sha}, 0o644, durable=True)
     write(ACTIVE, {"sha": sha, "at": int(time.time())}, durable=True)
 
 

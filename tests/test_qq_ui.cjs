@@ -107,12 +107,12 @@ async function setup(state = "pairing", hash = "#qq", {demo = false, detail = ""
       return reply({id: 9, thread_id: "new-web-chat", user: data.message, assistant: "合成聊天回复",
         model: "test", created_at: new Date(now).toISOString(), summary_status: data.remember ? "pending" : "disabled"});
     }
-    const chat = {channel: "qq", id: "demo-thread", title: "手机消息", turn_count: turns.length};
+    const chat = {channel: turns[0]?.channel || "qq", id: "demo-thread", title: "手机消息", turn_count: turns.length};
     if (path === "/api/chats") return reply({items: turns.length ? [chat] : []});
     if (path === "/api/chats/demo-thread") return reply({...chat, turns});
     if (path === "/api/memories/19") return reply({
       record: {id: 19, version: 1, actor: "agent", kind: "note", source: "对话摘要", text: "回顾",
-        conversation: {channel: "qq", quote: "合成消息", thread_id: chat.id, turn_id: 1}}
+        conversation: {channel: chat.channel, quote: "合成消息", thread_id: chat.id, turn_id: 1}}
     });
     throw new Error("Unexpected fetch");
   };
@@ -508,20 +508,25 @@ test("returning from mobile QQ refreshes the pairing status, reloading never res
   assert.deepEqual(reload.posts(), []);
 });
 
-test("incoming threads preserve drafts, show provenance, refresh and block web submissions", async () => {
+async function checkIncoming(channel) {
   const ui = await setup("connected", "#chat");
   const {ids, messages} = ui;
   ids.message.value = "网页草稿";
   ids.message.emit("input");
-  ui.turns.push({id: 1, channel: "qq", user: "合成消息", assistant: "模拟回复", model: "test",
+  ui.turns.push({id: 1, channel, user: "合成消息", assistant: "模拟回复", model: "test",
     summary_status: "done", memory_id: 19, summary: "回顾"});
   await ui.advance(12000);
   assert.equal(ids.message.value, "网页草稿");
-  assert.match(ids["chat-list"].textContent, /QQ/);
+  const label = channel === "qq" ? /QQ/ : /QQ 小号/;
+  assert.match(ids["chat-list"].textContent, label);
   ids["chat-list"].children[0].emit();
   await flush();
   assert.equal(ids["chat-dock"].hidden, true);
   assert.equal(ids["qq-thread"].hidden, false);
+  assert.equal(ids["qq-thread-official"].hidden, channel !== "qq");
+  assert.equal(ids["qq-thread-secondary"].hidden, channel !== "secondary");
+  assert.match(ids["page-name"].textContent, label);
+  assert.match(messages.textContent, label);
   assert.equal(ids.message.disabled, true);
   ids.message.value = "不允许从网页续写";
   ids["chat-composer"].emit("submit");
@@ -530,10 +535,15 @@ test("incoming threads preserve drafts, show provenance, refresh and block web s
   assert.equal(messages.children.length, 2);
   messages.find(e => e.tag === "button" && e.textContent === "查看记忆详情").emit();
   await flush();
-  assert.match(ui.body.textContent, /QQ 私聊/);
+  assert.match(ui.body.textContent, channel === "qq" ? /QQ 私聊/ : /QQ 小号私聊/);
   ids.sheet.close();
   ui.action("new-chat");
   assert.equal(ids.message.disabled, false);
   assert.equal(ids.message.value, "网页草稿");
   assert.deepEqual(ui.posts(), []);
-});
+}
+
+for (const channel of ["qq", "secondary"]) {
+  test(channel + " threads preserve drafts, show provenance, refresh and block web submissions",
+    () => checkIncoming(channel));
+}

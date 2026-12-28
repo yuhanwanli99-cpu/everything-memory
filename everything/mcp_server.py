@@ -182,24 +182,35 @@ def build_server(memory: Memory, *, read_only: bool = False, allow_delete: bool 
     if allow_delete:
         # Each stdio process has a single client. Require that this client actually
         # viewed the affected IDs, including linked outcomes, before it can erase them.
-        preview: tuple[int, list[int]] | None = None
+        preview: tuple[int, list[int], list[int]] | None = None
         preview_lock = Lock()
 
         @server.tool(annotations=DELETE)
         def memory_forget(
-            id: RecordId, confirm: StrictBool = False, expected_ids: list[RecordId] | None = None
+            id: RecordId,
+            confirm: StrictBool = False,
+            expected_ids: list[RecordId] | None = None,
+            expected_versions: list[RecordId] | None = None,
         ) -> dict[str, Any]:
-            """默认预览受影响的 ID。经本人确认后，在同一会话传 confirm=true 和最后一次预览的完整 ids 作为 expected_ids。"""
+            """默认预览编号和版本。本人确认后，在同一会话传 confirm=true，将 ids 和 versions 原样传回 expected_ids 和 expected_versions。"""
             nonlocal preview
             with preview_lock:
                 if not confirm:
                     result = _call(memory.forget, id)
-                    preview = (id, result["ids"])
+                    preview = (id, result["ids"], result["versions"])
                     return result
-                if preview != (id, expected_ids):
-                    raise ToolError("请先预览删除范围，确认后传入完整的 expected_ids。")
+                if preview != (id, expected_ids, expected_versions):
+                    raise ToolError(
+                        "请先预览删除范围，确认后传入完整的 expected_ids 和 expected_versions。"
+                    )
                 preview = None
-                return _call(memory.forget, id, confirm=True, expected_ids=expected_ids)
+                return _call(
+                    memory.forget,
+                    id,
+                    confirm=True,
+                    expected_ids=expected_ids,
+                    expected_versions=expected_versions,
+                )
 
     return server
 

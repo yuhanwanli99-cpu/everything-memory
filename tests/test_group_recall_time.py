@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
@@ -199,3 +199,85 @@ def test_recent_phrases_are_bounded_not_an_unrestricted_backfill(example):
         assert "春分讲座" in result["text"]
     assert len(mcp(m, "这几天群里有哪些话题", layer="topics", limit=6)) == 2
     assert len(mcp(m, "最近群里有哪些话题", layer="topics", limit=6)) == 3
+
+
+def utc(seconds):
+    stamp = (DAY + timedelta(seconds=seconds)).astimezone(UTC)
+    return stamp.isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def receive(m, monkeypatch, text, *, received, sent):
+    item = {"event_id": f"{received:064x}", "speaker": "c" * 64, "text": text}
+    monkeypatch.setattr(group_summary, "_now", lambda: utc(received))
+    assert group_summary.ingest(m, {**SCOPE, **item})["status"] == "pending"
+    return {**item, "time": int(DAY.timestamp()) + sent}
+
+
+def reconcile(m, *items):
+    page = {**SCOPE, "items": list(items), "done": True}
+    assert history.ingest(m, page)["duplicate"] == len(items)
+
+
+def test_late_live_verification_moves_quote_across_midnight_week_and_order(example, monkeypatch):
+    m, model = example
+    newer = receive(m, monkeypatch, "我喜欢青茶。", received=0, sent=0)
+    older = receive(m, monkeypatch, "我喜欢红茶。", received=1, sent=-2)
+    assert group_summary.work_once(m, model) and group_summary.work_once(m, model)
+    query = "最近群里聊了什么"
+    assert mcp(m, query)[0]["text"] == older["text"]
+    assert not longterm.context(m, "昨天群里聊了什么")
+    reconcile(m, older)
+    (result,) = mcp(m, "昨天群里聊了什么")
+    assert result["text"] == older["text"] and result["created_at"] == utc(-2)
+    assert mcp(m, "上周群里聊了什么")[0] == result
+    context = longterm.context(m, "昨天群里聊了什么")
+    assert "2024-03-03" in context and "23:59" in context
+    for recent in (query, "今天群里聊了什么", "这周群里聊了什么"):
+        assert mcp(m, recent)[0]["text"] == newer["text"]
+    source = topics.original(m, result["id"])["source"]
+    assert source["created_at"] == utc(1) and source["original_at"] == utc(-2)
+
+
+@pytest.mark.parametrize("stage", ["inflight", "finished", "upgrade"])
+def test_topic_bounds_and_quotes_use_verified_times_without_changing_receipts(
+    example, monkeypatch, stage
+):
+    m, model = example
+    first = receive(m, monkeypatch, "青禾读书会周六六点开始。", received=1, sent=-1)
+    last = receive(m, monkeypatch, "青禾读书会会场在南楼。", received=2, sent=-2)
+    if stage == "inflight":
+        complete = model.complete
+
+        def hook(*args, **kwargs):
+            # Verify one message during selection and the other during topic extraction.
+            reconcile(m, last if "items" in kwargs["schema"]["properties"] else first)
+            return complete(*args, **kwargs)
+
+        monkeypatch.setattr(model, "complete", hook)
+    assert group_summary.work_once(m, model) and group_summary.work_once(m, model)
+    assert topic_store.work_once(m, model)
+    if stage != "inflight":
+        reconcile(m, last)
+        (mixed,) = mcp(m, "今天群里聊了什么", layer="topics")
+        assert (mixed["first_at"], mixed["last_at"]) == (utc(-2), utc(1))
+        reconcile(m, first)
+    if stage == "upgrade":
+        # The previous schema already stored verified timestamps on source rows.
+        with m._db(write=True) as db:
+            db.execute("DELETE FROM group_history_review_migrations WHERE version=4")
+            db.execute("UPDATE longterm_group SET created_at=?", (utc(1),))
+            db.execute("UPDATE group_topic SET started_at=?,ended_at=?", (utc(1), utc(2)))
+        m = Memory(m.path)
+    assert not mcp(m, "今天群里聊了什么", limit=6)
+    (topic,) = mcp(m, "上周群里聊了什么", layer="topics")
+    assert (topic["first_at"], topic["last_at"]) == (utc(-2), utc(-1))
+    quotes = longterm.overview(m, "昨天群里聊了什么")["social"]
+    assert [row["created_at"] for row in quotes] == [utc(-1), utc(-2)]
+    with m._db() as db:
+        revision = longterm.revision(db)
+        for table in ("group_topic_source", "group_summary_queue"):
+            rows = db.execute(f"SELECT created_at FROM {table} ORDER BY id")
+            assert [row[0] for row in rows] == [utc(1), utc(2)]
+    reconcile(m, first, last)
+    with Memory(m.path)._db() as db:
+        assert longterm.revision(db) == revision

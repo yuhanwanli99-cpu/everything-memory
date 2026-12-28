@@ -120,9 +120,14 @@ def test_http_lifecycle_permissions_and_concurrent_change(tmp_path):
         assert memory.count() == 2
         scope = client.post(path + "/forget", json={}).json()
         assert len(scope["ids"]) == 2
-        assert client.post(
-            path + "/forget", json={"confirm": True, "expected_ids": scope["ids"]}
-        ).json()["deleted"]
+        cmd = {"confirm": True, "expected_ids": scope["ids"]}
+        assert client.post(path + "/forget", json=cmd).status_code == 400
+        cmd["expected_versions"] = scope["versions"]
+        memory.revise(item["id"], "修订后的假设")
+        assert client.post(path + "/forget", json=cmd).status_code == 409
+        assert memory.count() == 2
+        cmd["expected_versions"] = client.post(path + "/forget", json={}).json()["versions"]
+        assert client.post(path + "/forget", json=cmd).json()["deleted"]
         assert client.get(path).status_code == 404 and not memory.count()
 
 
@@ -160,3 +165,29 @@ def test_mcp_button_cannot_change_the_active_library(tmp_path):
         assert answer.status_code == 200, answer.text
         assert "小时" in answer.json()["claim"] and "超时" in answer.json()["counter"]
         assert memory.count() == 0
+
+
+def test_library_pages_count_distinct_records_beyond_the_retrieval_pool():
+    memory = Memory(":memory:")
+    with TestClient(create_app(memory), base_url="http://127.0.0.1:18427") as client:
+
+        def page(offset, **filters):
+            return client.get(
+                "/api/memories", params={"q": "初雪", "limit": 100, "offset": offset, **filters}
+            ).json()
+
+        ids = set()
+        for n in range(1, 406):
+            text = ("初雪 " * (240 if n == 1 else 1)) + str(n)
+            ids.add(memory.capture(text, kind="plan" if n <= 125 else "note")["id"])
+            if n in (99, 100, 101, 125):
+                tail = page(100)
+                assert tail["total"] == n
+                assert len(tail["items"]) == max(0, n - 100)
+        hits = [r["id"] for offset in range(0, 405, 100) for r in page(offset)["items"]]
+        assert len(hits) == len(ids) and set(hits) == ids
+        assert page(405) == {"total": 405, "items": []}
+        plans = page(100, kind="plan")
+        assert plans["total"] == 125 and len(plans["items"]) == 25
+        assert all(row["kind"] == "plan" for row in plans["items"])
+        assert len(memory.search("初雪", limit=100)) == 100

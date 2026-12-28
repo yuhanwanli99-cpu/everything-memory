@@ -123,7 +123,7 @@ async function run(browser, spec) {
     imported = "导入 " + tag,
     conflictDraft = "保留草稿 " + tag;
   const names = new Set([first, edited, imported, conflictDraft]);
-  const memoryIds = new Set();
+  const memoryVersions = new Map();
   const noteText = ("读书会 " + tag).padEnd(598, "书") + "🌿";
   const longText = noteText + "尾", correction = "修订后的读书会安排 " + tag;
   let memoryPosts = 0;
@@ -183,9 +183,11 @@ async function run(browser, spec) {
         (b.text === longText && b.source === "普通记录" && b.kind === "plan" && b.actor === "other");
     }
     const note = path.match(/^\/api\/memories\/(\d+)(\/forget)?$/);
-    if (note && memoryIds.has(Number(note[1]))) {
+    if (note && memoryVersions.has(Number(note[1]))) {
       if (note[2]) return req.method() === "POST" && (b.confirm === false ||
-        (b.confirm === true && b.expected_ids?.length === 1 && b.expected_ids[0] === Number(note[1])));
+        (b.confirm === true && Array.isArray(b.expected_ids) && b.expected_ids.length === 1 &&
+          b.expected_ids[0] === Number(note[1]) && Array.isArray(b.expected_versions) &&
+          b.expected_versions.length === 1 && b.expected_versions[0] === memoryVersions.get(Number(note[1]))));
       return req.method() === "PATCH" && b.text === correction && b.kind === "note" && b.expected_version === 1;
     }
     if (req.method() === "POST" && path === "/api/plugins") return names.has(b.name) && noLegacyFields(b);
@@ -210,7 +212,9 @@ async function run(browser, spec) {
       req.method() === "POST" &&
       chatIds.has(c[1]) &&
       !baselineChat.has(c[1]) &&
-      (!b.confirm || (Array.isArray(b.expected_ids) && !b.expected_ids.length))
+      (b.confirm === false || (b.confirm === true && b.expected_count === 3 &&
+        Array.isArray(b.expected_ids) && !b.expected_ids.length &&
+        Array.isArray(b.expected_versions) && !b.expected_versions.length))
     );
   }
   await context.route("**/*", async (route) => {
@@ -370,10 +374,11 @@ async function run(browser, spec) {
       const path = "/api/memories/" + id + "/forget";
       const preview = await action(path, "POST", () => click("#sheet-footer .danger"));
       assert.deepEqual(preview.ids, [id]);
+      assert.deepEqual(preview.versions, [memoryVersions.get(id)]);
       await action(path, "POST", () => click("#sheet-footer .destructive"));
       await gone("#sheet");
       await row().waitFor({state:"hidden"});
-      memoryIds.delete(id);
+      memoryVersions.delete(id);
     };
     await click("#create");
     assert.equal(await preset.innerText(), "准备龙魂共享笔记");
@@ -404,7 +409,7 @@ async function run(browser, spec) {
     const note = await action("/api/memories", "POST", () => click(save));
     assert.equal(note.text, noteText);
     assert.equal(memoryPosts, 1);
-    memoryIds.add(note.id);
+    memoryVersions.set(note.id, 1);
     await shown(".longhun-info");
     assert((await $(".longhun-info").innerText()).includes("#" + note.id + " · v1"));
     assert.match(await $(".longhun-info").innerText(), /请勿跨库使用编号/);
@@ -421,6 +426,7 @@ async function run(browser, spec) {
     await field("text").fill(correction);
     const changed = await action("/api/memories/" + note.id, "PATCH", () => click(save));
     assert.equal(changed.version, 2);
+    memoryVersions.set(note.id, changed.version);
     await $(".longhun-info").filter({hasText:"#" + note.id + " · v2"}).waitFor();
     await close();
     await click(row().filter({hasText:correction}));
@@ -434,7 +440,7 @@ async function run(browser, spec) {
     const ordinary = await action("/api/memories", "POST", () => click(save));
     assert.equal(ordinary.text, longText);
     assert.equal(memoryPosts, 2);
-    memoryIds.add(ordinary.id);
+    memoryVersions.set(ordinary.id, 1);
     await gone("#sheet");
     await click(row());
     await shown("#sheet .original");
@@ -712,7 +718,10 @@ async function run(browser, spec) {
       .filter({hasText: "未开启提炼"})
       .waitFor();
     await click("#remember-label");
-    await click("#delete-chat");
+    const preview = await action("/api/chats/" + id + "/forget", "POST", () => click("#delete-chat"));
+    assert.equal(preview.turn_count, 3);
+    assert.deepEqual(preview.ids, []);
+    assert.deepEqual(preview.versions, []);
     await shown("#sheet-footer .destructive");
     const erased = await action("/api/chats/" + id + "/forget", "POST", () =>
       click("#sheet-footer .destructive"),
@@ -788,9 +797,38 @@ async function run(browser, spec) {
     await click($(".health-panel .job-link").nth(1));
     await shown("#chat-turn-" + diagnostics.jobs[1].id);
     await shown("#qq-thread");
+    await shown("#qq-thread-official");
+    await gone("#qq-thread-secondary");
     await gone("#chat-dock");
     assert(await $("#message").isDisabled());
     await checkLonghunNotes();
+    step("read-only secondary QQ conversation");
+    // Model a secondary conversation in the two read responses only. Keep the
+    // original write allowlist and leave the disposable server's QQ setup untouched.
+    const secondary = {
+      id: randomBytes(16).toString("hex"), channel: "secondary", title: "小号测试聊天",
+      updated_at: new Date().toISOString(), turn_count: 1,
+    };
+    const turn = {
+      id: 101, thread_id: secondary.id, channel: "secondary", created_at: secondary.updated_at,
+      user: secondary.title, assistant: "合成回复", model: "Synthetic chat", summary_status: "disabled",
+    };
+    const respond = json => route => route.request().method() === "GET"
+      ? route.fulfill({status: 200, headers: {[HEADER]: marker}, json}) : route.fallback();
+    await page.route(url("/api/chats"), respond({items: [secondary, ...before.threads]}));
+    await page.route(url("/api/chats/" + secondary.id), respond({...secondary, turns: [turn]}));
+    await page.reload({waitUntil: "domcontentloaded"});
+    await drawer();
+    const recent = $('.recent-item[data-id="' + secondary.id + '"]');
+    assert.equal(await recent.locator(".qq-tag").innerText(), "QQ 小号");
+    await click(recent);
+    await shown("#qq-thread-secondary");
+    await gone("#qq-thread-official");
+    await gone("#chat-dock");
+    assert(await $("#message").isDisabled());
+    assert.equal(await $("#chat-turn-101 .qq-tag").innerText(), "QQ 小号");
+    assert.equal(await $("#chat-turn-101 .chat-user").getAttribute("aria-label"), "QQ 小号私聊消息");
+    await layout();
     assert.deepEqual(errors, []);
     assert.deepEqual(blocked, []);
     assert.deepEqual(await state(), before, "UI cleanup must preserve the fixture's initial records");

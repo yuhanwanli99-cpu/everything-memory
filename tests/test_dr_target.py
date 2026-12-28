@@ -171,7 +171,8 @@ def host(tmp_path, monkeypatch, capsys):
         "units": {name: fmt.encode(b"synthetic unit\n") for name in fmt.UNITS},
         "files": {
             name: fmt.encode(b"synthetic file\n")
-            for name in fmt.FILES | {"everything/__init__.py", "examples/__init__.py"}
+            for name in fmt.FILES
+            | {"everything/__init__.py", "everything/erasure.py", "examples/__init__.py"}
         },
         "secrets": fmt.encode(RUNTIME),
     }
@@ -253,9 +254,16 @@ def host(tmp_path, monkeypatch, capsys):
                 "NoNewPrivileges=yes",
                 "ProtectSystem=strict",
             } <= set(args)
-            assert args[-1] == "deploy.dr_probe"
-            output = fmt.dump(h.report)
+            if args[-2] == "everything.erasure":
+                assert args[-1] == str(h.db) and "--setenv=EVERYTHING_RECOVERED=1" in args
+                if getattr(h, "bad_journal", False):
+                    raise ValueError("erasure")
+                h.replayed = True
+            else:
+                assert args[-1] == "deploy.dr_probe"
+                output = fmt.dump(h.report)
         elif exe == "systemctl":
+            assert h.replayed
             assert t.state()["phase"] in {"installed", "active"}
             if "everything-backup.timer" in args:
                 rc = h.timer
@@ -503,3 +511,13 @@ def test_conflicting_unit_after_interrupted_install_is_never_replaced(host, monk
     assert host.call("activate", host.packet(), error=True)["step"] == "install_app"
     assert unit.read_bytes() == b"replacement"
     assert host.t.state()["phase"] == "installing"
+
+
+def test_missing_ledger_prevents_start_until_valid_resume(host):
+    host.bad_journal = True
+    assert host.call("activate", host.packet(), error=True)["step"] == "erasure"
+    assert host.t.state()["phase"] == "installed"
+    assert not any(c.args[0][0] == "systemctl" for c in host.t.run.call_args_list)
+    host.bad_journal = False
+    assert host.call("resume")["phase"] == "active"
+    assert b"EVERYTHING_RECOVERED=1" in (host.t.UNITS / "everything-mcp@.service").read_bytes()

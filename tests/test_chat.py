@@ -96,9 +96,18 @@ def test_http_to_durable_memory_and_new_chat(memory):
         assert follow["thread_id"] == tid and len(web.get("/api/chats").json()["items"]) == 2
         path = "/api/chats/" + tid + "/forget"
         preview = web.post(path, json={}).json()
-        cmd = {"confirm": True, "expected_count": preview["turn_count"], "expected_ids": preview["ids"]}
+        cmd = {
+            "confirm": True,
+            "expected_count": preview["turn_count"],
+            "expected_ids": preview["ids"],
+            "expected_versions": preview["versions"],
+        }
         assert web.post(path, json={"confirm": True}).status_code == 400
         assert web.post(path, json={**cmd, "expected_count": 1}).status_code == 409
+        memory.revise(saved["id"], "改过的摘要")
+        assert web.post(path, json=cmd).status_code == 409
+        assert memory.get(saved["id"])["text"] == "改过的摘要"
+        cmd["expected_versions"] = web.post(path, json={}).json()["versions"]
         assert web.post(path, json=cmd).json()["deleted"] and not memory.count()
         assert web.post("/api/chat", json=payload).is_error
         assert len(model.calls) == 4 and completed(web, again["thread_id"])["refs"] == []

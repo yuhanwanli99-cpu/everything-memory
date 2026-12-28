@@ -275,7 +275,7 @@ def test_revise_forget_and_replace_invalidate_edges_without_reusing_ids(memory, 
     assert answer[-1]["版本"] == 2 and versions[rid] == changed["updated_at"]
     assert replacement["id"] != second["id"]
     before = people.snapshot(memory)["revision"]
-    memory.forget(rid, confirm=True, expected_ids=[rid])
+    memory.forget(rid, confirm=True, expected_ids=[rid], expected_versions=[memory.get(rid)["version"]])
     assert people.snapshot(memory)["revision"] > before
     assert rid not in people.resolve(memory, "我妹妹的前同事是谁")["record_ids"]
     assert all(r["record_id"] != rid for r in people.snapshot(memory)["relations"])

@@ -56,7 +56,14 @@ async def remove_chat(web, turn):
     preview = await request(web, path + "/forget", {})
     require(preview["ids"] == ids and preview["turn_count"] == 1, "删除范围有变，已停止自动清理。")
     result = await request(
-        web, path + "/forget", {"confirm": True, "expected_ids": ids, "expected_count": 1}
+        web,
+        path + "/forget",
+        {
+            "confirm": True,
+            "expected_ids": ids,
+            "expected_versions": preview["versions"],
+            "expected_count": 1,
+        },
     )
     require(result["deleted"] and (await web.get(path)).status_code == 404, "临时会话未删除。")
 

@@ -415,7 +415,7 @@ def on_summary(db, source_id, quote, kind, turn):
         if not (
             row["thread_id"] == thread
             or (thread == owner and not row["qq"])
-            or (not turn["qq"] and (not row["qq"] or row["qq"] == owner))
+            or (turn["channel"] != "qq" and (not row["qq"] or row["qq"] == owner))
         ):
             continue
         if row["state"] == "dismissed" or (row["state"] == "snoozed" and row["due_at"] > time()):

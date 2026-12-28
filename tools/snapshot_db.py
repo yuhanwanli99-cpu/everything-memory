@@ -39,6 +39,48 @@ class SnapshotError(Exception):
     """Only constant, non-sensitive diagnostic codes may be shown to the caller."""
 
 
+def _group_rows(db, names):
+    # Keep the signed DR manifest's rows field stable. Older databases can predate
+    # either group feature, but an incomplete family must not pass as an empty one.
+    counts = {}
+    for source, index, related in (
+        ("longterm_group", "longterm_group_fts", set()),
+        ("group_topic", "group_topic_fts", {"group_topic_ref", "group_topic_source"}),
+    ):
+        family = {source, index, *related}
+        if family.isdisjoint(names):
+            continue
+        if not family <= names:
+            raise SnapshotError("group_schema")
+        counts[source] = db.execute(f"SELECT count(*) FROM {source}").fetchone()[0]
+        if (
+            counts[source] != db.execute(f"SELECT count(*) FROM {index}").fetchone()[0]
+            or db.execute(f"SELECT id FROM {source} EXCEPT SELECT rowid FROM {index} LIMIT 1").fetchone()
+        ):
+            raise SnapshotError("group_fts_check")
+    # Foreign keys alone cannot catch a missing citation, a cross-group
+    # reference, or an interaction that now has only one speaker.
+    if (
+        "group_topic" in counts
+        and db.execute(
+            """SELECT 1 FROM group_topic t LEFT JOIN group_topic_ref r ON r.topic_id=t.id
+           LEFT JOIN group_topic_source s ON s.id=r.source_id
+           GROUP BY t.id HAVING count(s.id)<2 OR min(r.position)<>1
+           OR max(r.position)<>count(*) OR count(DISTINCT r.position)<>count(*)
+           OR max(s.account<>t.account OR s.grp<>t.grp)
+           OR count(DISTINCT s.speaker)<>count(DISTINCT r.member)
+           OR t.source_key IS NOT (SELECT group_concat(source_id) FROM (
+               SELECT source_id FROM group_topic_ref WHERE topic_id=t.id ORDER BY position))
+           OR (t.kind='relation' AND count(DISTINCT s.speaker)<2) LIMIT 1"""
+        ).fetchone()
+    ):
+        raise SnapshotError("group_reference_check")
+    for table in ("group_topic_source", "group_summary_queue"):
+        if table in names:
+            counts[table] = db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+    return counts
+
+
 def _inspect(db):
     if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
         raise SnapshotError("integrity_check")
@@ -77,6 +119,7 @@ def _inspect(db):
         "integrity_check": "ok",
         "foreign_key_check": "ok",
         "rows": rows,
+        "group_rows": _group_rows(db, names),
         "summary_status": statuses,
     }
 

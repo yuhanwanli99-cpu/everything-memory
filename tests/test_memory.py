@@ -89,10 +89,13 @@ def test_preview_checks_scope_and_cascades_all_indexes(store):
     assert preview["deleted"] is False
     store.outcome(rid, "新增反例", "contradicts")
     with pytest.raises(ValueError, match="重新预览"):
-        store.forget(rid, confirm=True, expected_ids=preview["ids"])
+        store.forget(
+            rid, confirm=True, expected_ids=preview["ids"], expected_versions=preview["versions"]
+        )
     assert store.count() == 4
-    ids = store.forget(rid)["ids"]
-    assert store.forget(rid, True, ids) == {"deleted": True, "ids": ids}
+    preview = store.forget(rid)
+    ids = preview["ids"]
+    assert store.forget(rid, True, ids, preview["versions"]) == {"deleted": True, "ids": ids}
     assert store.list_records() == [keep]
     assert store.search("星尘") == []
     with sqlite3.connect(store.path) as db:
@@ -190,3 +193,25 @@ def test_parallel_redelivery_and_optimistic_lock(store):
     assert sorted(r for r in results if r) == [2]
     assert store.count() == 1
     assert len(store.get(rid)["history"]) == 1
+
+
+def test_library_page_includes_all_semantic_matches_and_returns_only_public_scores():
+    store = Memory(":memory:", encoder=TinyEncoder())
+    for i in range(407):
+        store.capture(f"今晚写码 {i}", kind="plan")
+    store.capture("喝茶", kind="plan")
+    store.capture("写码笔记")
+    page = store.search_page("编程", offset=400, kind="plan")
+    assert page["total"] == 407 and len(page["items"]) == 7
+    assert all(item["semantic_score"] == 1 and item["excerpt"] == item["text"] for item in page["items"])
+    assert all("chunk_id" not in item for item in page["items"])
+
+
+def test_feedback_revision_invalidates_preview_even_when_root_is_unchanged(store):
+    key = store.capture("合成条目")["id"]
+    feedback = store.outcome(key, "检查一次", "uncertain")
+    preview = store.forget(key)
+    store.revise(feedback["id"], "重新核对")
+    with pytest.raises(ValueError, match="已变化"):
+        store.forget(key, True, preview["ids"], preview["versions"])
+    assert store.count() == 2

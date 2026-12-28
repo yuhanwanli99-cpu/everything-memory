@@ -166,19 +166,28 @@ def test_thread_delete_rechecks_scope_cascades_and_fences_late_writers(chats):
     first_feedback = store.outcome(rid, "开始了", "supports")
     store.revise(rid, "改画牡丹")
     preview = chats.forget(tid)
-    assert preview == {"deleted": False, "turn_count": 1, "ids": [rid, first_feedback["id"]]}
+    assert preview == {
+        "deleted": False,
+        "turn_count": 1,
+        "versions": [2, 1],
+        "ids": [rid, first_feedback["id"]],
+    }
     chats.append(tid, "吃点心", "好", "local", "two")
     with pytest.raises(ValueError, match="轮次"):
-        chats.forget(tid, True, preview["ids"], preview["turn_count"])
+        chats.forget(tid, True, preview["ids"], preview["turn_count"], preview["versions"])
     rid2 = chats.finish(chats.claim()["id"], "午后", "点心")["memory_id"]
     preview = chats.forget(tid)
     second_feedback = store.outcome(rid, "还没开始", "contradicts")
     with pytest.raises(ValueError, match="关联记录"):
-        chats.forget(tid, True, preview["ids"], preview["turn_count"])
+        chats.forget(tid, True, preview["ids"], preview["turn_count"], preview["versions"])
     chats.append(tid, "准备睡觉", "好", "local", "three")
     late = chats.claim()
     expected = [rid, first_feedback["id"], rid2, second_feedback["id"]]
-    assert chats.forget(tid, True, expected, 3) == {"deleted": True, "turn_count": 3, "ids": expected}
+    assert chats.forget(tid, True, expected, 3, chats.forget(tid)["versions"]) == {
+        "deleted": True,
+        "turn_count": 3,
+        "ids": expected,
+    }
     with pytest.raises(KeyError):
         chats.finish(late["id"], "晚安", "睡觉", lease_token=late["lease_token"])
     with pytest.raises(KeyError):

@@ -31,6 +31,14 @@ _DDL = (
        WHERE expires IS NOT NULL""",
     """CREATE INDEX IF NOT EXISTS secondary_route ON secondary_dispatch(scope,received)""",
     """CREATE INDEX IF NOT EXISTS secondary_guest ON secondary_dispatch(received) WHERE guest=1""",
+    # Resolve historical turns from the trusted bridge reservation, never from a
+    # client-supplied request prefix. Keep the two QQ identity systems separate.
+    """CREATE VIEW IF NOT EXISTS chat_channels AS
+       SELECT t.id,t.thread_id,q.peer AS qq_peer,d.scope AS secondary_scope,
+              CASE WHEN q.peer IS NOT NULL THEN 'qq'
+                   WHEN d.scope IS NOT NULL THEN 'secondary' END AS channel
+       FROM chat_turns t LEFT JOIN qq_chat_sessions q ON q.thread_id=t.thread_id
+       LEFT JOIN secondary_dispatch d ON d.request_id=t.request_id AND d.guest=0""",
     """CREATE TRIGGER IF NOT EXISTS secondary_unlink AFTER DELETE ON chat_turns
        WHEN OLD.request_id GLOB 'secondary-v1:*' BEGIN
            UPDATE secondary_dispatch SET scope=NULL,guest=NULL,received=NULL,expires=NULL
@@ -84,6 +92,20 @@ def request_key(account, event_id):
     return "secondary-v1:" + sha256((account + event_id).encode("ascii")).hexdigest()
 
 
+def check_request(db, request_id, scope):
+    """Only the active owner reservation may use the bridge request namespace."""
+    if scope is None:
+        if request_id.startswith("secondary-v1:"):
+            raise ValueError("小号请求编号不能从其他入口使用。")
+        return
+    if not db.execute(
+        """SELECT 1 FROM secondary_dispatch
+           WHERE request_id=? AND scope=? AND guest=0 AND expires>?""",
+        (request_id, scope, time()),
+    ).fetchone():
+        raise ValueError("小号消息的处理权已失效。")
+
+
 def _reserve(memory, mode, keys):
     """Reserve once across workers and restarts, without storing any guest text."""
     account, peer, event_id = keys
@@ -92,7 +114,11 @@ def _reserve(memory, mode, keys):
     # must never replay a previous guest message into the owner's conversation.
     request_id = request_key(account, event_id)
     with memory._db(write=True) as db:
-        if db.execute("SELECT 1 FROM secondary_dispatch WHERE request_id=?", (request_id,)).fetchone():
+        if db.execute(
+            """SELECT 1 FROM secondary_dispatch WHERE request_id=?
+               UNION ALL SELECT 1 FROM chat_turns WHERE request_id=?""",
+            (request_id, request_id),
+        ).fetchone():
             return None
         now = time()
         db.execute("UPDATE secondary_dispatch SET expires=NULL WHERE expires<=?", (now,))
@@ -129,7 +155,7 @@ def _reserve(memory, mode, keys):
             "INSERT INTO secondary_dispatch(request_id,scope,guest,received,expires) VALUES(?,?,?,?,?)",
             (request_id, scope, mode != "owner", now, now + _LEASE_SECONDS),
         )
-    return request_id, thread_id
+    return request_id, thread_id, scope
 
 
 def _guest(chat, text):
@@ -152,12 +178,13 @@ def reply(chat, body):
     reservation = _reserve(chat.memory, mode, keys)
     if reservation is None:
         return {"reply": ""}
-    request_id, thread_id = reservation
+    request_id, thread_id, scope = reservation
     answer = ""
     try:
         if mode == "owner":
-            turn = chat.send(text, request_id, thread_id, remember=True)
-            if any(t["id"] == turn["id"] for t in chat.store.context(turn["thread_id"])):
+            turn = chat.send(text, request_id, thread_id, remember=True, _secondary_scope=scope)
+            history = chat.store.context(turn["thread_id"], secondary_scope=scope)
+            if any(t["id"] == turn["id"] for t in history):
                 answer = turn["assistant"]
         else:
             answer = _guest(chat, text)

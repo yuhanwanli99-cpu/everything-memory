@@ -149,6 +149,25 @@ def test_delete_requires_matching_preview_and_cascades(tmp_path):
             assert not first["deleted"] and first["ids"] == [key]
             denied = await admin.call_tool("memory_forget", {"id": key, "confirm": True})
             assert denied.is_error
+            await call(admin, "memory_revise", id=key, text="新版本", expected_version=1)
+            changed = await admin.call_tool(
+                "memory_forget",
+                {
+                    "id": key,
+                    "confirm": True,
+                    "expected_ids": first["ids"],
+                    "expected_versions": first["versions"],
+                },
+            )
+            assert changed.is_error
+            second = await call(admin, "memory_forget", id=key)
+            assert second["versions"] == [2]
+            for late in ({"expected_versions": first["versions"]}, {}):
+                delayed = await admin.call_tool(
+                    "memory_forget", {"id": key, "confirm": True, "expected_ids": first["ids"], **late}
+                )
+                assert delayed.is_error
+            first = second
             feedback = await call(
                 admin,
                 "memory_outcome",
@@ -158,13 +177,24 @@ def test_delete_requires_matching_preview_and_cascades(tmp_path):
                 actor="owner",
             )
             stale = await admin.call_tool(
-                "memory_forget", {"id": key, "confirm": True, "expected_ids": first["ids"]}
+                "memory_forget",
+                {
+                    "id": key,
+                    "confirm": True,
+                    "expected_ids": first["ids"],
+                    "expected_versions": first["versions"],
+                },
             )
             assert stale.is_error
             preview = await call(admin, "memory_forget", id=key)
             assert set(preview["ids"]) == {key, feedback["id"]}
             removed = await call(
-                admin, "memory_forget", id=key, confirm=True, expected_ids=preview["ids"]
+                admin,
+                "memory_forget",
+                id=key,
+                confirm=True,
+                expected_ids=preview["ids"],
+                expected_versions=preview["versions"],
             )
             assert removed["deleted"]
             for deleted_id in removed["ids"]:

@@ -4,7 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from everything import secondary
+from everything import longterm, operations, secondary
+from everything.answer import ask
 from everything.chat import Chat
 from everything.memory import Memory
 
@@ -64,12 +65,20 @@ def test_owner_uses_web_memory_and_a_dedicated_thread_across_restarts(chat):
     assert secondary.reply(chat, envelope()) == {"reply": ANSWER}
     assert chat.wake.is_set()
     (thread,) = chat.store.threads()
-    assert thread["turn_count"] == 1 and "channel" not in thread
+    assert thread["turn_count"] == 1 and thread["channel"] == "secondary"
+    assert operations.overview(chat.memory)["jobs"][0]["channel"] == "secondary"
     assert chat.work_once()
     assert chat.memory.count() == 1
+    (record,) = chat.memory.search("青苹果相册")
+    assert record["channel"] == record["conversation"]["channel"] == "secondary"
+    assert longterm.overview(chat.memory)["personal"][0]["source"] == "本人 QQ 小号原话"
+    result = ask(chat.memory, "青苹果相册")
+    assert result["answer"] == f"本人 QQ 小号原话「{PERSONAL}」"
+    assert result["memory_layers"][0]["来源"] == "本人 QQ 小号原话"
     web = chat.send("青苹果相册", "web-message", remember=False)
     assert web["thread_id"] != thread["id"] and web["refs"]
     assert PERSONAL in repr(chat.model.calls[-1])
+    assert "本人 QQ 小号原话" in repr(chat.model.calls[-1])
     again = Chat(Memory(chat.memory.path), Cloud(), Local())
     assert secondary.reply(again, envelope()) == SKIP
     assert secondary.reply(again, envelope(2, text="接着聊")) == {"reply": ANSWER}
@@ -85,6 +94,54 @@ def test_owner_uses_web_memory_and_a_dedicated_thread_across_restarts(chat):
     assert secondary.reply(again, envelope(2, text="接着聊")) == SKIP
     assert secondary.reply(again, envelope(4)) == {"reply": ANSWER}
     assert again.model.calls[-1][1] != session
+
+
+def test_mixed_legacy_thread_recovers_provenance_and_rejects_web_replay(chat):
+    assert secondary.reply(chat, envelope()) == {"reply": ANSWER}
+    (thread,) = chat.store.threads()
+    tid = thread["id"]
+    # Simulate a web turn appended to a secondary conversation by a previous release.
+    with chat.memory._db(write=True) as db:
+        db.execute(
+            """INSERT INTO chat_turns(thread_id,request_id,user,assistant,model,created_at,remember,summary_status)
+               SELECT thread_id,'old-web','旧版网页消息','旧版网页回复',model,created_at,0,'disabled'
+               FROM chat_turns WHERE thread_id=?""",
+            (tid,),
+        )
+        db.execute("DROP VIEW chat_channels")
+    again = Chat(Memory(chat.memory.path), Cloud(), Local())
+    data = again.store.get(tid)
+    first, second = data["turns"]
+    assert data["channel"] == first["channel"] == "secondary"
+    assert "channel" not in second
+    with pytest.raises(ValueError, match="其他入口"):
+        again.send("来自网页", "web", tid)
+    with pytest.raises(ValueError, match="其他入口"):
+        again.store.append(tid, "来自网页", "无", "mock", "direct")
+    with pytest.raises(ValueError, match="其他入口"):
+        again.send(PERSONAL, first["request_id"])
+    with pytest.raises(ValueError, match="其他入口"):
+        again.send(second["user"], second["request_id"], tid, remember=False)
+    with pytest.raises(ValueError, match="其他入口"):
+        again.ingest(PERSONAL, first["request_id"])
+    assert not again.model.calls
+    assert secondary.reply(again, envelope(2)) == {"reply": ANSWER}
+    assert "旧版网页" not in repr(again.model.calls)
+
+
+def test_only_active_owner_reservations_can_write_secondary_turns(chat, monkeypatch):
+    owner = envelope()
+    request = secondary.request_key(owner["account"], owner["event_id"])
+    with pytest.raises(ValueError, match="小号"):
+        chat.send(PERSONAL, request)
+    with pytest.raises(ValueError, match="小号"):
+        chat.send(PERSONAL, request, _secondary_scope=b"fake")
+    assert not chat.model.calls
+    clock = [1_800_000_000]
+    monkeypatch.setattr(secondary, "time", lambda: clock[0])
+    chat.model.callback = lambda: clock.__setitem__(0, clock[0] + 301)
+    assert secondary.reply(chat, owner) == SKIP
+    assert not chat.store.threads()
 
 
 def test_guests_never_get_personal_context_or_write_chat(chat, tmp_path, monkeypatch):

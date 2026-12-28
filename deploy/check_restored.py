@@ -39,7 +39,55 @@ def standalone(source):
     return path
 
 
-def check_indexes(path, counts):
+def _group_documents(db, table):
+    if table == "longterm_group":
+        # A model-generated summary must never contribute to the quote index.
+        yield from db.execute(
+            """SELECT g.id,g.quote,f.terms FROM longterm_group g
+               JOIN longterm_group_fts f ON f.rowid=g.id"""
+        )
+        return
+    for key, title, summary, terms in db.execute(
+        """SELECT t.id,t.title,t.summary,f.terms FROM group_topic t
+           JOIN group_topic_fts f ON f.rowid=t.id"""
+    ):
+        refs = db.execute(
+            """SELECT s.text FROM group_topic_ref r JOIN group_topic_source s ON s.id=r.source_id
+               WHERE r.topic_id=? ORDER BY r.position""",
+            (key,),
+        )
+        yield key, " ".join([title, summary, *(text for (text,) in refs)]), terms
+
+
+def _check_group_indexes(db, group_rows):
+    from everything.memory import _terms
+
+    for table in ("longterm_group", "group_topic"):
+        if table not in group_rows:
+            continue
+        index = table + "_fts"
+        db.execute(f"INSERT INTO {index}({index}) VALUES('integrity-check')")
+        checked = 0
+        probed = False
+        for key, text, terms in _group_documents(db, table):
+            expected = dict.fromkeys(_terms(text, index=True))
+            require(terms == " ".join(expected))
+            # MATCH exercises the inverted index, not just the stored terms column.
+            # Punctuation-only documents have no token to probe.
+            if expected and not probed:
+                term = next(iter(expected))
+                require(
+                    db.execute(
+                        f"SELECT 1 FROM {index} WHERE {index} MATCH ? AND rowid=?",
+                        (f'"{term}"', key),
+                    ).fetchone()
+                )
+                probed = True
+            checked += 1
+        require(checked == group_rows[table])
+
+
+def check_indexes(path, counts, group_rows):
     import numpy as np
 
     from everything.encoder import LocalEncoder
@@ -64,6 +112,7 @@ def check_indexes(path, counts):
                 require(np.isfinite(vector).all() and abs(float(np.linalg.norm(vector)) - 1) < 0.001)
                 checked += 1
         require(checked == counts["chunks"])
+        _check_group_indexes(db, group_rows)
     return checked
 
 
@@ -108,7 +157,14 @@ def check_records(path, counts, done):
         for turn in group["turns"]:
             turns += 1
             qq_turns += turn.get("channel") == "qq"
-            require(turn.get("channel") == thread.get("channel"))
+            # Earlier releases allowed web replies in secondary threads. Keep
+            # their actual provenance without accepting a lost bridge mapping.
+            legacy_web = (
+                thread.get("channel") == "secondary"
+                and turn.get("channel") is None
+                and not turn["request_id"].startswith("secondary-v1:")
+            )
+            require(legacy_web or turn.get("channel") == thread.get("channel"))
             if turn["summary_status"] != "done":
                 continue
             record = memory.get(turn["memory_id"])
@@ -181,8 +237,11 @@ def check(source):
             with copy.open("rb") as stream:
                 require(hashlib.file_digest(stream, "sha256").hexdigest() == report["sha256"])
             stage = "indexes"
-            vectors = check_indexes(copy, counts)
+            vectors = check_indexes(copy, counts, report["group_rows"])
             stage = "records"
+            from everything.erasure import seed_drill
+
+            seed_drill(copy)
             qq_turns, record = check_records(copy, counts, report["summary_status"]["done"])
             stage = "mcp"
             asyncio.run(check_mcp(copy, record))
@@ -195,7 +254,7 @@ def check(source):
             mcp_get=bool(record),
             mcp_search=True,
             mcp_qq=bool(record and record.get("channel") == "qq"),
-            empty=not record,
+            empty=not (record or counts["chat_turns"] or any(report["group_rows"].values())),
         )
     except Exception:  # noqa: BLE001 - never print a database row, user text, or a subprocess error
         return {"ok": False, "error": stage}

@@ -89,7 +89,7 @@ try {
   assert.equal((await call('unpin', ref)).ok, true);
   assert.deepEqual(await retrieve(), []);
   assert.equal((await call('pin', ref)).version, 2);
-  await web('memories/' + r.id + '/forget', { confirm: true, expected_ids: [r.id] });
+  await web('memories/' + r.id + '/forget', { confirm: true, expected_ids: [r.id], expected_versions: [updated.version] });
   assert.deepEqual(await retrieve(), []);
   assert.equal(JSON.stringify(approvals).includes(marker), false);
   assert.equal(JSON.stringify(local.view(uid, binding.id)).includes(updated.text), false);

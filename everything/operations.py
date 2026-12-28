@@ -46,12 +46,12 @@ def overview(memory):
                 "id": r["id"],
                 "thread_id": r["thread_id"],
                 "created_at": r["created_at"],
-                "channel": "qq" if r["qq"] else "web",
+                "channel": r["channel"] or "web",
                 "state": r["summary_status"],
             }
             for r in db.execute(
                 """SELECT id,thread_id,created_at,summary_status,
-                    EXISTS(SELECT 1 FROM qq_chat_sessions q WHERE q.thread_id=t.thread_id) AS qq
+                    (SELECT channel FROM chat_channels WHERE id=t.id) AS channel
                     FROM chat_turns t WHERE summary_status IN ('failed','processing','pending')
                     ORDER BY CASE summary_status WHEN 'failed' THEN 1 WHEN 'processing' THEN 2 ELSE 3 END, id
                     LIMIT 6"""

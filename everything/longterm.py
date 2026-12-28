@@ -187,7 +187,7 @@ def _personal_rows(db, *, rid=None):
     sql = f"""SELECT r.id,r.kind,r.source,r.version,{people._TEXT} AS text,
                      CASE WHEN r.version=1 THEN COALESCE(t.created_at,r.created_at)
                           ELSE r.updated_at END AS stamp,
-                     t.id AS turn_id,q.thread_id AS qq,
+                     t.id AS turn_id,(SELECT channel FROM chat_channels WHERE id=t.id) AS channel,
                      EXISTS(SELECT 1 FROM longterm_dismiss d
                             WHERE d.record_id=r.id AND d.version=r.version) AS handled,
                      EXISTS(SELECT 1 FROM records o WHERE o.target_id=r.id AND o.target_version=r.version
@@ -202,9 +202,11 @@ def _personal_rows(db, *, rid=None):
             continue
         source = row["source"]
         if row["turn_id"]:
-            source = "本人 QQ 原话" if row["qq"] else "网页对话原话"
+            source = {"qq": "本人 QQ 原话", "secondary": "本人 QQ 小号原话"}.get(
+                row["channel"], "网页对话原话"
+            )
         if row["version"] > 1:
-            source = "已更正记录"
+            source = "QQ 小号 · 已更正记录" if row["channel"] == "secondary" else "已更正记录"
         if sensitive(source):
             continue
         data = {

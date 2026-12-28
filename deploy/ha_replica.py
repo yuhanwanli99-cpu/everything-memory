@@ -153,6 +153,47 @@ def _digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def _check_indexes(db, names, rows):
+    # The HA controller ships on its own, without the application or tools package.
+    # Mirror the structural checks in snapshot_db while keeping the wire format stable.
+    def count(table):
+        if table in rows:
+            return rows[table]
+        return db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+
+    for source, index, related in (
+        ("chunks", "memory_fts", ()),
+        ("longterm_group", "longterm_group_fts", ()),
+        ("group_topic", "group_topic_fts", ("group_topic_ref", "group_topic_source")),
+    ):
+        family = {source, index, *related}
+        if family.isdisjoint(names):
+            continue  # Older images predate group storage.
+        _require(family <= names, "unexpected_schema")
+        _require(
+            count(source) == count(index)
+            and not db.execute(
+                f"SELECT id FROM {source} EXCEPT SELECT rowid FROM {index} LIMIT 1"
+            ).fetchone(),
+            "fts_check",
+        )
+    if "group_topic" in names:
+        _require(
+            not db.execute(
+                """SELECT 1 FROM group_topic t LEFT JOIN group_topic_ref r ON r.topic_id=t.id
+                   LEFT JOIN group_topic_source s ON s.id=r.source_id
+                   GROUP BY t.id HAVING count(s.id)<2 OR min(r.position)<>1
+                   OR max(r.position)<>count(*) OR count(DISTINCT r.position)<>count(*)
+                   OR max(s.account<>t.account OR s.grp<>t.grp)
+                   OR count(DISTINCT s.speaker)<>count(DISTINCT r.member)
+                   OR t.source_key IS NOT (SELECT group_concat(source_id) FROM (
+                       SELECT source_id FROM group_topic_ref WHERE topic_id=t.id ORDER BY position))
+                   OR (t.kind='relation' AND count(DISTINCT s.speaker)<2) LIMIT 1"""
+            ).fetchone(),
+            "group_reference_check",
+        )
+
+
 def _report(path, expected=None):
     info = _standalone(path)
     _require(info is not None, "missing")
@@ -176,13 +217,7 @@ def _report(path, expected=None):
         names = {row[0] for row in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
         _require(names.issuperset(TABLES), "unexpected_schema")
         rows = {t: db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in TABLES}
-        _require(
-            rows["chunks"] == rows["memory_fts"]
-            and not db.execute(
-                "SELECT id FROM chunks EXCEPT SELECT rowid FROM memory_fts LIMIT 1"
-            ).fetchone(),
-            "fts_check",
-        )
+        _check_indexes(db, names, rows)
         _require(
             not db.execute(
                 """SELECT 1 FROM chat_turns WHERE (summary_status='done')<>(memory_id IS NOT NULL)

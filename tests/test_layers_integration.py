@@ -210,7 +210,12 @@ def test_changed_evidence_blocked_before_provider(bundle, monkeypatch, operation
         evidence, versions = original(*args, **kwargs)
         assert rid in versions
         if operation == "forget":
-            memory.forget(rid, confirm=True, expected_ids=memory.forget(rid)["ids"])
+            memory.forget(
+                rid,
+                confirm=True,
+                expected_ids=memory.forget(rid)["ids"],
+                expected_versions=memory.forget(rid)["versions"],
+            )
         elif operation == "revise":
             memory.revise(rid, "读书会已取消。")
         else:

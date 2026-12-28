@@ -228,9 +228,9 @@ def _claim(memory, *, review=False):
 
 def _current(db, claim):
     return db.execute(
-        """SELECT q.*,EXISTS(SELECT 1 FROM group_history_source h WHERE h.source_id=q.id
-                    AND h.from_live=0) AS archived FROM group_summary_queue q
-           WHERE id=? AND status='processing' AND lease_token=? AND lease_until>?""",
+        """SELECT q.*,h.from_live=0 AS archived,coalesce(h.original_at,q.created_at) AS event_at
+           FROM group_summary_queue q LEFT JOIN group_history_source h ON h.source_id=q.id
+           WHERE q.id=? AND status='processing' AND lease_token=? AND lease_until>?""",
         (*claim, time()),
     ).fetchone()
 
@@ -338,7 +338,7 @@ def work_once(memory, model, *, review=False):
                     event_id=row["event_id"],
                     summary=quote,
                     quote=quote,
-                    created_at=row["created_at"],
+                    created_at=row["event_at"],
                 )
             db.execute(
                 """UPDATE group_summary_queue SET status=?,text=NULL,lease_token=NULL,lease_until=NULL

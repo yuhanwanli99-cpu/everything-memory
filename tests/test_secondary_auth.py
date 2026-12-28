@@ -127,8 +127,15 @@ def test_candidate_requires_local_approval_and_revoke_restores_guest_access(brid
     assert client.post(CHAT, **owner).json() == {"reply": ""}
     (thread,) = client.get("/api/chats").json()["items"]
     (turn,) = client.get("/api/chats/" + thread["id"]).json()["turns"]
+    assert thread["channel"] == turn["channel"] == "secondary"
     assert turn["user"] == OWNER and turn["summary_status"] == "pending"
     assert GUEST not in repr(fake.calls[-1])
+    before = len(fake.calls)
+    web = {"message": OWNER, "request_id": "web", "use_go": True}
+    assert client.post("/api/chat", json={**web, "thread_id": thread["id"]}).status_code == 400
+    assert client.post("/api/chat", json={**web, "request_id": turn["request_id"]}).status_code == 400
+    assert client.post("/api/chat", json={**web, "channel": "secondary"}).status_code == 422
+    assert len(fake.calls) == before
     revoked = client.post(CONTROL, json={"action": "revoke", "confirm": True}).json()
     assert not revoked["paired"] and not revoked["pending"]
     assert client.post(CHAT, **owner).json() == {"reply": ""}

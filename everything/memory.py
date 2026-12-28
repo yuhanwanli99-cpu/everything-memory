@@ -8,13 +8,13 @@ import unicodedata
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from heapq import nlargest
-from itertools import islice
+from itertools import batched, islice
 from pathlib import Path
 from uuid import uuid4
 
 import numpy as np
 
-from . import ha_guard
+from . import erasure, ha_guard
 from .summarize import summarize
 
 KINDS = ("fact", "plan", "hypothesis", "decision", "note")
@@ -165,6 +165,19 @@ def _number(value, label="记录编号", minimum=1, maximum=2**63 - 1):
     return value
 
 
+def _verify_scope(ids, versions, expected_ids, expected_versions):
+    # Trusted direct deletions can skip preview. A preview is valid only for its exact versions.
+    if expected_ids is None and expected_versions is None:
+        return
+    if (
+        not isinstance(expected_ids, (list, tuple))
+        or not isinstance(expected_versions, (list, tuple))
+        or list(map(_number, expected_ids)) != ids
+        or list(map(_number, expected_versions)) != versions
+    ):
+        raise ValueError("关联记录或版本已变化，请重新预览删除范围")
+
+
 def _normal(text):
     return unicodedata.normalize("NFKC", text).casefold()
 
@@ -211,14 +224,16 @@ def _record(db, row, *, original=False):
     if row["source"] == CHAT_SOURCE:
         origin = db.execute(
             """SELECT t.id AS turn_id,t.thread_id,t.quote,t.created_at,
-                      EXISTS(SELECT 1 FROM qq_chat_sessions q WHERE q.thread_id=t.thread_id) AS qq
+                      (SELECT channel FROM chat_channels WHERE id=t.id) AS channel
                FROM chat_turns t WHERE t.memory_id=?""",
             (row["id"],),
         ).fetchone()
         if origin:
             result["conversation"] = dict(origin)
-            if result["conversation"].pop("qq"):
-                result["channel"] = result["conversation"]["channel"] = "qq"
+            if origin["channel"]:
+                result["channel"] = origin["channel"]
+            else:
+                del result["conversation"]["channel"]
             if row["version"] > 1 and not original:
                 # Preserve the link, but keep superseded text out of current search and RAG.
                 del result["conversation"]["quote"]
@@ -237,6 +252,9 @@ class Memory:
         else:
             self.path = Path(db_path).expanduser().resolve()
             self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.journal = None
+        if not self._temporary:
+            erasure.prepare_promotion(self.path)
         db = self._connect()
         try:
             db.execute("PRAGMA journal_mode=WAL")
@@ -267,6 +285,8 @@ class Memory:
             history_sync.schema(db)
             secondary.schema(db)
             secondary_auth.schema(db)
+            if not self._temporary:
+                self.journal = erasure.startup(db, self.path)
             db.commit()
         finally:
             db.close()
@@ -275,6 +295,7 @@ class Memory:
 
     def _connect(self):
         db = sqlite3.connect(self.path, timeout=15, uri=self._temporary)
+        erasure.register(db)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA secure_delete=ON")
@@ -288,8 +309,12 @@ class Memory:
         try:
             with db:
                 db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+                if write and self.journal:
+                    previous = erasure.last_event(db)
                 yield db
                 if write:
+                    if self.journal:
+                        erasure.publish_changes(db, self.journal, previous)
                     ha_guard.allow_write()
         finally:
             db.close()
@@ -547,20 +572,20 @@ class Memory:
             record["summary"] = summarize(record["text"])
         return result
 
-    def forget(self, id, confirm=False, expected_ids=None):
+    def forget(self, id, confirm=False, expected_ids=None, expected_versions=None):
         if type(confirm) is not bool:
             raise ValueError("是否确认必须是布尔值")
         with self._db(write=confirm) as db:
-            self._get(db, id)
-            ids = [id] + [
-                r[0] for r in db.execute("SELECT id FROM records WHERE target_id=? ORDER BY id", (id,))
-            ]
-            if expected_ids is not None and (
-                not isinstance(expected_ids, (list, tuple)) or sorted(map(_number, expected_ids)) != ids
-            ):
-                raise ValueError("关联记录已变化，请重新预览删除范围")
-            if confirm:
-                db.execute("DELETE FROM records WHERE id=?", (id,))
+            root = self._get(db, id)
+            rows = db.execute(
+                "SELECT id,version FROM records WHERE target_id=? ORDER BY id", (id,)
+            ).fetchall()
+            ids = [id, *(row["id"] for row in rows)]
+            versions = [root["version"], *(row["version"] for row in rows)]
+            _verify_scope(ids, versions, expected_ids, expected_versions)
+            if not confirm:
+                return {"deleted": False, "ids": ids, "versions": versions}
+            db.execute("DELETE FROM records WHERE id=?", (id,))
             return {"deleted": confirm, "ids": ids}
 
     @staticmethod
@@ -616,7 +641,7 @@ class Memory:
             records = (_record(db, row) for row in rows)
             return self._take(db, records, limit, project)
 
-    def _semantic(self, db, query, pool, where, params, *, scoped):
+    def _semantic(self, db, query, pool, where, params, *, scoped, lexical=()):
         if self.encoder is None:
             return {}
         q = np.asarray(self.encoder.encode([query], query=True)[0], dtype=np.float32)
@@ -641,62 +666,98 @@ class Memory:
                 mat = np.frombuffer(b"".join(vectors), dtype="<f4").reshape(len(batch), q.size)
                 yield from ((r["id"], float(score)) for r, score in zip(batch, mat @ q, strict=True))
 
-        # Bound temporary scores by candidate count even for very large libraries.
+        # Only the management view needs all matches. 0.44 is the lowest possible
+        # semantic threshold. Retain lower scores only for existing lexical hits.
+        if pool is None:
+            return {cid: score for cid, score in scored() if score >= 0.44 or cid in lexical}
         return dict(nlargest(pool, scored(), key=lambda item: item[1]))
 
     def search(
         self, query, limit=6, *, exclude_source=None, kind=None, since=None, pending=False, project=None
     ):
-        query = _string(query, "问题", 1024)
         _number(limit, "返回数量", maximum=100)
-        where, params = self._current_filter(exclude_source, kind, since, pending)
         pool = min(400, max(64, limit * 8))
+        with self._db() as db:
+            ranked, best = self._rank(db, query, pool, exclude_source, kind, since, pending)
+            records = ({**self._get(db, rid), **best[rid]} for rid in ranked)
+            return self._take(db, records, limit, project)
+
+    def search_page(self, query, *, limit=100, offset=0, kind=None):
+        """Count distinct hits and read one page from the same SQLite snapshot."""
+        _number(limit, "返回数量", maximum=100)
+        _number(offset, "偏移量", minimum=0)
+        with self._db() as db:
+            ranked, best = self._rank(db, query, None, None, kind, None, False)
+            page = ranked[offset : offset + limit]
+            excerpts = {
+                row["record_id"]: row["excerpt"]
+                for row in self._candidate_rows(db, (best[rid]["chunk_id"] for rid in page))
+            }
+            items = []
+            for rid in page:
+                best[rid].pop("chunk_id")
+                items.append({**self._get(db, rid), **best[rid], "excerpt": excerpts[rid]})
+            return {"items": items, "total": len(ranked)}
+
+    @staticmethod
+    def _candidate_rows(db, candidates):
+        for batch in batched(sorted(candidates), 400):
+            marks = ",".join("?" for _ in batch)
+            yield from db.execute(
+                f"SELECT id,record_id,excerpt FROM chunks WHERE id IN ({marks}) ORDER BY id", batch
+            )
+
+    def _rank(self, db, query, pool, exclude_source, kind, since, pending):
+        query = _string(query, "问题", 1024)
+        where, params = self._current_filter(exclude_source, kind, since, pending)
         terms = query_terms(query)
         if not terms and _WORD.fullmatch(query) and len(query) == 2:
             terms = [_normal(query)]
-        with self._db() as db:
-            lexical = {}
-            if terms:
-                # Only normalized alphanumeric tokens enter the MATCH expression.
-                match = " OR ".join(f'"{term}"' for term in terms)
-                rows = db.execute(
-                    f"""SELECT memory_fts.rowid FROM memory_fts
-                        JOIN chunks c ON c.id=memory_fts.rowid JOIN memory_state r ON r.id=c.record_id
-                        WHERE memory_fts MATCH ? AND {where} ORDER BY rank LIMIT ?""",
-                    (match, *params, pool),
-                )
-                lexical = {row[0]: rank for rank, row in enumerate(rows)}
-            semantic = self._semantic(
-                db, query, pool, where, params, scoped=kind is not None or since is not None or pending
-            )
-            # Let close paraphrases survive when the lexical pass found nothing.
-            top = max(semantic.values(), default=0.0)
-            threshold = max(0.44, top - 0.12) if not lexical and top >= 0.52 else 0.49
-            candidates = set(lexical) | {key for key, score in semantic.items() if score >= threshold}
-            if not candidates:
-                return []
-            marks = ",".join("?" for _ in candidates)
+        lexical = {}
+        if terms:
+            # Only normalized alphanumeric tokens enter the MATCH expression.
+            match = " OR ".join(f'"{term}"' for term in terms)
             rows = db.execute(
-                f"SELECT id,record_id,excerpt FROM chunks WHERE id IN ({marks})", tuple(candidates)
+                f"""SELECT memory_fts.rowid FROM memory_fts
+                    JOIN chunks c ON c.id=memory_fts.rowid JOIN memory_state r ON r.id=c.record_id
+                    WHERE memory_fts MATCH ? AND {where} ORDER BY rank,memory_fts.rowid LIMIT ?""",
+                (match, *params, -1 if pool is None else pool),
             )
-            best = {}
-            for row in rows:
-                cid, rid, excerpt = row["id"], row["record_id"], row["excerpt"]
-                sim = semantic.get(cid)
-                rank = lexical.get(cid)
-                coverage = len(set(terms).intersection(_terms(excerpt, index=True))) / max(len(terms), 1)
-                keyword = 0.8 * coverage + (0.2 / (1 + rank / 8) if rank is not None else 0)
-                exact = _normal(query) in _normal(excerpt)
-                score = keyword if self.encoder is None else 0.42 * keyword + 0.58 * max(0, sim or 0)
-                if exact:
-                    score += (1 - score) * 0.35
-                if rid not in best or score > best[rid]["score"]:
-                    best[rid] = {
-                        "excerpt": excerpt,
-                        "score": round(min(1.0, score), 5),
-                        "semantic_score": None if sim is None else round(sim, 5),
-                        "keyword_score": round(keyword, 5),
-                    }
-            ranked = sorted(best, key=lambda rid: (best[rid]["score"], rid), reverse=True)
-            records = ({**self._get(db, rid), **best[rid]} for rid in ranked)
-            return self._take(db, records, limit, project)
+            lexical = {row[0]: rank for rank, row in enumerate(rows)}
+        semantic = self._semantic(
+            db,
+            query,
+            pool,
+            where,
+            params,
+            lexical=lexical,
+            scoped=kind is not None or since is not None or pending,
+        )
+        # Let close paraphrases survive when the lexical pass found nothing.
+        top = max(semantic.values(), default=0.0)
+        threshold = max(0.44, top - 0.12) if not lexical and top >= 0.52 else 0.49
+        candidates = set(lexical)
+        candidates.update(key for key, score in semantic.items() if score >= threshold)
+        tokens = set(terms)
+        normalized = _normal(query)
+        best = {}
+        for row in self._candidate_rows(db, candidates):
+            cid, rid, excerpt = row["id"], row["record_id"], row["excerpt"]
+            sim = semantic.get(cid)
+            rank = lexical.get(cid)
+            coverage = len(tokens.intersection(_terms(excerpt, index=True))) / max(len(terms), 1)
+            keyword = 0.8 * coverage + (0.2 / (1 + rank / 8) if rank is not None else 0)
+            exact = normalized in _normal(excerpt)
+            score = keyword if self.encoder is None else 0.42 * keyword + 0.58 * max(0, sim or 0)
+            if exact:
+                score += (1 - score) * 0.35
+            if rid not in best or score > best[rid]["score"]:
+                best[rid] = {
+                    # Hold text only for bounded retrieval. The library fetches one page after ranking.
+                    **({"chunk_id": cid} if pool is None else {"excerpt": excerpt}),
+                    "score": round(min(1.0, score), 5),
+                    "semantic_score": None if sim is None else round(sim, 5),
+                    "keyword_score": round(keyword, 5),
+                }
+        ranked = sorted(best, key=lambda rid: (best[rid]["score"], rid), reverse=True)
+        return ranked, best

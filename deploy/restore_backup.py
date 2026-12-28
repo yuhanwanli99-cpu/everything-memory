@@ -7,9 +7,11 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 import tempfile
+from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 
@@ -84,7 +86,35 @@ def list_names():
     return sorted(names, reverse=True)
 
 
-def _restore(folder, name, expected, keep):
+def _replay(path, journal):
+    """Verify and replay in quarantine. The supplied ledger is never written to."""
+    from everything import erasure
+    from everything.memory import Memory
+
+    try:
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            db.execute("PRAGMA trusted_schema=OFF")
+            lineage, previous = erasure._read(db)
+        source = Path(journal).resolve(strict=True)
+        with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as db:
+            db.execute("PRAGMA trusted_schema=OFF")
+            db.execute("BEGIN")
+            other, current = erasure._read(db)
+            if other != lineage or not previous <= current:
+                raise RestoreError("erasure")
+            ledger = erasure.journal_path(path, lineage)
+            ledger.touch(mode=0o600, exist_ok=False)
+            with closing(sqlite3.connect(ledger)) as dst, dst:
+                erasure._initialize(dst, "main", lineage, current)
+        Memory(path)
+        with closing(sqlite3.connect(path)) as db:
+            if db.execute("PRAGMA journal_mode=DELETE").fetchone() != ("delete",):
+                raise RestoreError("erasure")
+    except (OSError, sqlite3.Error, TypeError, ValueError):
+        raise RestoreError("erasure") from None
+
+
+def _restore(folder, name, expected, keep, journal=None):
     digest = parse_name(name)
     encrypted = folder / "snapshot.age"
     restored = folder / "restored.sqlite3"
@@ -115,7 +145,19 @@ def _restore(folder, name, expected, keep):
     result = check(restored)
     if not result.get("ok") or result.get("sha256") != actual:
         raise RestoreError("validation")
-    result.update(name=name, ciphertext_verified=True, source_verified=expected is not None, kept=keep)
+    if journal is not None:
+        _replay(restored, journal)
+        result = check(restored)
+        if not result.get("ok"):
+            raise RestoreError("erasure_validation")
+    result.update(
+        name=name,
+        ciphertext_verified=True,
+        source_verified=expected is not None,
+        kept=keep,
+        archive_sha256=actual,
+        erasure_replayed=journal is not None,
+    )
     if keep:
         # The Windows rename is no-clobber. Never publish to an application database.
         destination = PRIVATE / ("restored-" + name.removeprefix("everything-").removesuffix(".age"))
@@ -126,7 +168,7 @@ def _restore(folder, name, expected, keep):
     return result
 
 
-def restore(name=None, expected=None, keep=False):
+def restore(name=None, expected=None, keep=False, journal=None):
     if name is None:
         names = list_names()
         if not names:
@@ -139,7 +181,7 @@ def restore(name=None, expected=None, keep=False):
     try:
         with tempfile.TemporaryDirectory(prefix="drill-", dir=PRIVATE) as temp:
             tempfile.tempdir = temp
-            return _restore(Path(temp), name, expected, keep)
+            return _restore(Path(temp), name, expected, keep, journal)
     finally:
         tempfile.tempdir = previous
 
@@ -150,15 +192,18 @@ def main(argv=None):
     parser.add_argument("--name", help="指定完整密文文件名，默认取最新一份")
     parser.add_argument("--expected-sha256", help="用发送端回执中的 snapshot_sha256 复核明文")
     parser.add_argument("--keep", action="store_true", help="验证后把独立副本保留到受保护目录")
+    parser.add_argument("--erasures", type=Path, help="在隔离副本中重放最新的独立删除日志，再次验证索引")
     parser.add_argument("--summary", action="store_true", help="显示简短的恢复演练结果")
     opts = parser.parse_args(argv)
-    if sys.platform != "win32" or (opts.list and (opts.keep or opts.name or opts.expected_sha256)):
+    if sys.platform != "win32" or (
+        opts.list and (opts.keep or opts.name or opts.expected_sha256 or opts.erasures)
+    ):
         parser.error("请在 Windows 上运行，--list 需单独使用。")
     try:
         report = (
             {"ok": True, "names": list_names()}
             if opts.list
-            else restore(opts.name, opts.expected_sha256, opts.keep)
+            else restore(opts.name, opts.expected_sha256, opts.keep, opts.erasures)
         )
     except RestoreError as exc:
         report = {"ok": False, "error": str(exc)}

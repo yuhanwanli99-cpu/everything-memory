@@ -133,7 +133,9 @@ def _extract(memory, query, result):
         if primary["version"] > 1:
             result["answer"] = "该条已更正，当前版本为「" + excerpt(primary, 300) + "」"
         else:
-            label = "共享 QQ 私聊原话" if primary.get("channel") == "qq" else "你曾说过"
+            label = {"qq": "共享 QQ 私聊原话", "secondary": "本人 QQ 小号原话"}.get(
+                primary.get("channel"), "你曾说过"
+            )
             if any(r.get("编号") == primary["id"] and "本人已确认" in r.get("来源", "") for r in layers):
                 label = "本人已确认的 QQ 私聊原话"
             result["answer"] = label + "「" + primary["conversation"]["quote"] + "」"

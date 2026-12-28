@@ -6,7 +6,7 @@ window.workspace = (() => {
   const grid = byId("plugin-grid");
   const query = byId("plugin-query");
   const icons = {plans: "plan", recent: "history", search: "search", pending: "unknown"};
-  const channels = {web: "网页", qq: "QQ"};
+  const channels = {web: "网页", qq: "QQ", secondary: "QQ 小号"};
   const filters = [...document.querySelectorAll("#plugin-tabs button")];
   let all = [],
     recent = [],
@@ -202,7 +202,7 @@ window.workspace = (() => {
             sheet.close();
             chats.open(job.thread_id, job.id, job.channel);
           },
-          job.channel === "qq" ? "pair" : "chat",
+          qqChannel(job.channel) ? "pair" : "chat",
         );
         show.append(
           el("span", "", channels[job.channel] + " · " + names[job.state]),
@@ -340,7 +340,7 @@ window.workspace = (() => {
       for (const [glyph, text, run] of pagesList) add(glyph, text, "操作", run);
       for (const p of all) add(icons[p.id] || "modules", p.name, "常用查询", () => preview(p));
       for (const c of recent)
-        add("chat", c.title || "未命名对话", c.channel === "qq" ? "QQ" : "对话", () =>
+        add("chat", c.title || "未命名对话", qqChannel(c.channel) || "对话", () =>
           chats.open(c.id, null, c.channel),
         );
       focusIndex(0);

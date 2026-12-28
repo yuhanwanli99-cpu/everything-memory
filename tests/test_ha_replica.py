@@ -13,7 +13,7 @@ import pytest
 
 from deploy import ha_replica as ha
 from everything.conversations import Conversations
-from everything.memory import Memory
+from everything.memory import _SCHEMA, Memory
 
 
 @pytest.fixture
@@ -227,6 +227,47 @@ def test_source_never_creates_missing_database_or_publishes_foreign_schema(tmp_p
         with pytest.raises(ha.ReplicaError, match="unexpected_schema"):
             sender.prepare()
         assert not sender.packet.exists() and sender.changed()
+
+
+@pytest.mark.parametrize(
+    ("sql", "code"),
+    [
+        ("DROP TABLE group_topic_fts", "unexpected_schema"),
+        ("DELETE FROM longterm_group_fts", "fts_check"),
+        ("UPDATE longterm_group_fts SET rowid=99", "fts_check"),
+        ("DELETE FROM group_topic_fts", "fts_check"),
+        ("UPDATE group_topic_fts SET rowid=99", "fts_check"),
+        ("DELETE FROM group_topic_ref WHERE position=3", "group_reference_check"),
+        ("UPDATE group_topic_ref SET position=1", "group_reference_check"),
+        ("UPDATE group_topic SET grp='other'", "group_reference_check"),
+        ("UPDATE group_topic_source SET speaker='same'", "group_reference_check"),
+    ],
+)
+def test_group_damage_blocks_replication_and_promotion(tmp_path, sql, code):
+    from test_group_restore_indexes import group_db
+
+    live = group_db(tmp_path)
+    standby = tmp_path / "standby.sqlite3"
+    with ha.Source(live.path, tmp_path / "work") as sender:
+        first = sender.prepare()
+        assert set(first["rows"]) == set(ha.TABLES)
+        packet = apply(first, standby)
+        for path in (live.path, standby):
+            with closing(sqlite3.connect(path)) as db, db:
+                db.execute(sql)
+        with pytest.raises(ha.ReplicaError, match=code):
+            sender.prepare(first["sha256"])
+        assert sender.packet.read_bytes() == packet
+        with pytest.raises(ha.ReplicaError, match=code):
+            ha.inspect(standby)
+
+
+def test_replication_accepts_legacy_schema_without_group_tables(tmp_path):
+    source = tmp_path / "legacy.sqlite3"
+    with closing(sqlite3.connect(source)) as db:
+        db.executescript(_SCHEMA)
+    with ha.Source(source, tmp_path / "work") as sender:
+        apply(sender.prepare(), tmp_path / "standby.sqlite3")
 
 
 @pytest.mark.parametrize("suffix", ha.SIDECARS)

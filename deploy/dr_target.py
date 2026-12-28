@@ -117,7 +117,9 @@ def units(doc):
     result = {key: fmt.decode(v) for key, v in doc["units"].items()}
     result["everything.service"] += SERVICE_LIMITS
     result["everything-mcp.socket"] += b"\n[Socket]\nMaxConnections=2\n"
-    result["everything-mcp@.service"] += b"\n[Service]\nMemoryMax=640M\nCPUQuota=75%\n"
+    result["everything-mcp@.service"] += (
+        b"\n[Service]\nEnvironment=EVERYTHING_RECOVERED=1\nMemoryMax=640M\nCPUQuota=75%\n"
+    )
     return result
 
 
@@ -431,6 +433,47 @@ def save_live(current, doc, recovery_name, app, database, clear):
 def online(current):
     stage("start")
     fmt.require(current["phase"] in ("installed", "active"))
+    # Do not start either service with unchecked historical data. The restricted
+    # application user replays the independent ledger after signature validation.
+    stage("erasure")
+    fmt.require((APP / "everything" / "erasure.py").is_file())
+    run(
+        [
+            "/usr/bin/systemd-run",
+            "--quiet",
+            "--collect",
+            "--wait",
+            "--pipe",
+            "-p",
+            "User=everything",
+            "-p",
+            "Group=everything",
+            "-p",
+            "PrivateNetwork=yes",
+            "-p",
+            "NoNewPrivileges=yes",
+            "-p",
+            "ProtectSystem=strict",
+            "-p",
+            "ProtectHome=yes",
+            "-p",
+            "UMask=0077",
+            "-p",
+            "ReadWritePaths=" + str(DATA),
+            "--setenv=EVERYTHING_RECOVERED=1",
+            "--working-directory=" + str(APP),
+            str(APP / ".venv/bin/python"),
+            "-B",
+            "-s",
+            "-X",
+            "utf8",
+            "-m",
+            "everything.erasure",
+            str(DATA / "personal.sqlite3"),
+        ],
+        timeout=150,
+    )
+    stage("start")
     run(["systemctl", "daemon-reload"])
     run(["systemctl", "enable", "--now", "everything-mcp.socket", "everything.service"], timeout=150)
     stage("web")
@@ -530,6 +573,8 @@ def execute(action, stream):
         result = probe(app, folder, doc)
         if not activating:
             return dict(result, phase="drill")
+        stage("erasure")
+        fmt.require("everything/erasure.py" in doc["files"])
         if staging:
             # Put a durable interlock in place before provisioning any credentials or units.
             checked_write(STATE / "ha-managed", b"v1\n", 0o600)

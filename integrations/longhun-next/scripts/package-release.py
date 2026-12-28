@@ -1,6 +1,13 @@
 """Make a reproducible, data-free local candidate (not a production sign-off)."""
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import zipfile
 from pathlib import Path
-import hashlib, json, os, subprocess, sys, tempfile, zipfile
+
 root = Path(__file__).resolve().parent.parent
 node = sys.argv[1] if len(sys.argv) == 2 else 'node'
 if len(sys.argv) > 2:

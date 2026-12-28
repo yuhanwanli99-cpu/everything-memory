@@ -377,6 +377,15 @@ def _save(db, model, context, fresh, results):
     if not isinstance(results, list):
         raise TypeError("群聊归纳格式异常。")
     window = _ordered(context, fresh)
+    # History can arrive while the model is working. Resolve the bounded window
+    # again inside the commit transaction without changing cited positions.
+    original = dict(
+        db.execute(
+            f"""SELECT source_id,original_at FROM group_history_source
+                WHERE source_id IN ({",".join("?" for _ in window)})""",
+            tuple(row["id"] for row in window),
+        )
+    )
     members = {}
     for row in window:
         members.setdefault(row["speaker"], len(members) + 1)
@@ -399,6 +408,7 @@ def _save(db, model, context, fresh, results):
         title = longterm._safe(result["title"], "标题", 30)
         summary = longterm._safe(result["summary"], "群聊归纳", 360)
         key = ",".join(str(row["id"]) for row in refs)
+        stamps = [original.get(row["id"], row["created_at"]) for row in refs]
         insert = db.execute(
             """INSERT INTO group_topic
                (account,grp,kind,title,summary,started_at,ended_at,created_at,model,source_key)
@@ -409,8 +419,8 @@ def _save(db, model, context, fresh, results):
                 kind,
                 title,
                 summary,
-                refs[0]["created_at"],
-                refs[-1]["created_at"],
+                min(stamps),
+                max(stamps),
                 _now(),
                 model.name,
                 key,

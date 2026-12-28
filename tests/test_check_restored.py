@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from deploy.check_restored import check
+from deploy.check_restored import check, check_records
 from everything.conversations import Conversations
 from everything.runtime import open_memory
 from tools.snapshot_db import snapshot
@@ -67,6 +67,22 @@ def test_real_mcp_restored_copy(tmp_path, empty):
     assert report["mcp_qq"] != empty
     assert report["qq_turns"] == (0 if empty else 2)
     assert report["bge_vectors"] == report["rows"]["chunks"] == (0 if empty else 3)
+
+
+def test_legacy_secondary_thread_with_web_continuation(tmp_path):
+    live = tmp_path / "legacy.sqlite3"
+    memory = open_memory(live)
+    store = Conversations(memory)
+    first = store.append(None, "手机私聊", "答复", "mock", "one", False)
+    store.append(first["thread_id"], "早期网页续写", "答复", "mock", "two", False)
+    with memory._db(write=True) as db:
+        db.execute("UPDATE chat_turns SET request_id='secondary-v1:example' WHERE id=?", (first["id"],))
+        db.execute(
+            "INSERT INTO secondary_dispatch VALUES('secondary-v1:example',?,0,1,NULL)", (b"scope",)
+        )
+    restored = tmp_path / "restored.sqlite3"
+    counts = snapshot(live, restored)["rows"]
+    assert check_records(restored, counts, 0) == (0, None)
 
 
 @pytest.mark.parametrize(
