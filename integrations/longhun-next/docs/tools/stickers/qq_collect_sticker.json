@@ -1,0 +1,37 @@
+{
+  "name": "qq_collect_sticker",
+  "description": "收藏本轮同一群友刚发的单张表情，不能指定别的消息。note 填简短名称、情绪和场景；不要收藏个人照片、敏感内容或重复项。",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "note": {
+        "type": "string",
+        "maxLength": 64,
+        "description": "名称、情绪和使用场景"
+      }
+    },
+    "required": [
+      "note"
+    ],
+    "additionalProperties": false
+  },
+  "optionalAfter": null,
+  "version": "0.3.13",
+  "runtime": "pi-agent",
+  "enabledByDefault": false,
+  "required": [
+    "trusted login and settings owner",
+    "current QQ 9.9.38-55173 window",
+    "group 9900009901 fresh calibration",
+    "saved enabled + explicit session stickers",
+    "collect + current picture grant + single bound incoming sticker + readable matching original"
+  ],
+  "files": [
+    "src/stickers.js",
+    "src/sticker-library.js",
+    "src/sticker-native.js",
+    "src/settings-host.js",
+    "src/auto-reply.js"
+  ],
+  "verification": "offline_tests_only_pending_live_qq"
+}

@@ -1,0 +1,9 @@
+{"post_type":"message","message_type":"private","self_id":90001,"user_id":10001,"message_id":101,"message":"我给离线检索实验起名叫「雾松」。"}
+{"post_type":"message","message_type":"private","self_id":90001,"user_id":10001,"message_id":101,"message":"我给离线检索实验起名叫「雾松」。"}
+{"post_type":"message","message_type":"private","self_id":90001,"user_id":10001,"message_id":102,"message":[{"type":"text","data":{"text":"雾松实验的验收标准是"}},{"type":"text","data":{"text":"换一种说法，也能找回昨天的原文。"}}]}
+{"post_type":"message","message_type":"group","group_id":80001,"self_id":90001,"user_id":10001,"message_id":103,"message":"模拟群聊，不应入库。"}
+{"post_type":"message","message_type":"private","self_id":90001,"user_id":20002,"message_id":104,"message":"这是其他人发的私聊。"}
+{"post_type":"message","message_type":"private","self_id":90001,"user_id":10001,"message_id":105,"message":"验证码仅为演示占位。"}
+{"post_type":"message","message_type":"private","self_id":90001,"user_id":10001,"message_id":106,"message":[{"type":"image","data":{}}]}
+{"post_type":"message","message_type":"private","self_id":90001,"user_id":10001,"message_id":107,"message":"   "}
+{"post_type":"notice","notice_type":"friend_add","self_id":90001,"user_id":10001}

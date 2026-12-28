@@ -1,0 +1,699 @@
+{
+  "next": "0.3.0",
+  "reference": {
+    "version": "0.2.2-final",
+    "license": "PolyForm-Noncommercial-1.0.0",
+    "digests": {
+      "package.json": "3b76d10f30b5597e48e339902c3bdcc007281c1669170bccb3d7b27cd7713159",
+      "src/mcp-snowluma-safe.js": "7ed17e3cfb56aa3b21271eb3fac8f67b72e09f90c15f563209beac200644d2eb",
+      "src/mcp-web-search-safe.js": "65027a4300ebf10bd3536a4f025f7d9ebf1f3a82ed90307a90e26bfe80d06ddb",
+      "src/mcp-host-server.js": "82670e687e556b05b3c409e2ea05d87cf53b90fcc569ab95f7edda27f5b09d56",
+      "config.example.json": "8af4e993dced2d3d3ce44d06c99b4d0377a208ff57d20bf598bb96bdf1ca61a4",
+      "src/bridge.js": "0ad6ed147f72806a23627dfd369169fa0de59b3d06bb5387a5dcd62b572737b4",
+      "public/console.html": "11da999025cdf920a1236af361716a7ed410b27f8429306427d76659aa260114"
+    },
+    "registrationCount": 41,
+    "unique": 41,
+    "socialV2Sections": [
+      "enabled",
+      "autoReplyCheckMs",
+      "agentPreset",
+      "provideRecommendations",
+      "privacy",
+      "tools",
+      "wake",
+      "send",
+      "wait",
+      "sticker",
+      "voice",
+      "proactive",
+      "feedback",
+      "context",
+      "initialPromptMaxChars",
+      "media"
+    ],
+    "toolSwitches": [
+      "getPrompt",
+      "getUnread",
+      "getRecent",
+      "socialState",
+      "sendGroup",
+      "sendPrivate",
+      "reply",
+      "sendBurst",
+      "sendMessage",
+      "waitMessages",
+      "feedback",
+      "getMyRecent",
+      "getMessageDetail",
+      "getActiveMembers",
+      "setWakeConfig",
+      "markRead",
+      "memory",
+      "slangQuery",
+      "slangSubmit",
+      "getImages",
+      "getForwardMsg",
+      "sendPoke",
+      "listStickers",
+      "getStickerImage",
+      "sendSticker",
+      "setStickerRemark",
+      "stickerNote",
+      "collectSticker",
+      "getSelfImage",
+      "sendVoice"
+    ],
+    "anchors": [
+      {
+        "name": "evaluateWakeTriggerV2",
+        "file": "src/bridge.js",
+        "line": 10916
+      },
+      {
+        "name": "buildWakeSnapshotV2",
+        "file": "src/bridge.js",
+        "line": 11090
+      },
+      {
+        "name": "buildWakePromptV2",
+        "file": "src/bridge.js",
+        "line": 11169
+      },
+      {
+        "name": "scheduleWakeV2",
+        "file": "src/bridge.js",
+        "line": 11495
+      },
+      {
+        "name": "scheduleProactiveCheckV2",
+        "file": "src/bridge.js",
+        "line": 11631
+      },
+      {
+        "name": "syncStickerLibrary",
+        "file": "src/bridge.js",
+        "line": 1561
+      },
+      {
+        "name": "sendStickerV2",
+        "file": "src/bridge.js",
+        "line": 2018
+      },
+      {
+        "name": "setStickerRemarkV2",
+        "file": "src/bridge.js",
+        "line": 2115
+      },
+      {
+        "name": "collectStickerV2",
+        "file": "src/bridge.js",
+        "line": 2136
+      },
+      {
+        "name": "sendVoiceV2",
+        "file": "src/bridge.js",
+        "line": 1824
+      },
+      {
+        "name": "fetchOneBotImage",
+        "file": "src/bridge.js",
+        "line": 8336
+      },
+      {
+        "name": "rememberForwardMedia",
+        "file": "src/bridge.js",
+        "line": 8972
+      },
+      {
+        "name": "runSlangResearch",
+        "file": "src/bridge.js",
+        "line": 2338
+      },
+      {
+        "name": "sendBurstToQQ",
+        "file": "src/bridge.js",
+        "line": 8041
+      },
+      {
+        "name": "loadV2Config",
+        "file": "public/console.html",
+        "line": 3274
+      },
+      {
+        "name": "saveV2Config",
+        "file": "public/console.html",
+        "line": 3354
+      }
+    ]
+  },
+  "consistent": true,
+  "missing": [],
+  "added": [],
+  "duplicates": [],
+  "inconsistent": [],
+  "ledgerErrors": [],
+  "counts": {
+    "受控": 23,
+    "本地替代": 4,
+    "未接": 13,
+    "不引入": 1,
+    "新版实机通过": 0
+  },
+  "verified": 0,
+  "minimumFor90Percent": 37,
+  "items": [
+    {
+      "id": "qq_status",
+      "state": "本地替代",
+      "registration": {
+        "id": "qq_status",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 479
+      },
+      "piModes": []
+    },
+    {
+      "id": "qq_send_group_message",
+      "state": "受控",
+      "registration": {
+        "id": "qq_send_group_message",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 611
+      },
+      "piModes": []
+    },
+    {
+      "id": "qq_reply",
+      "state": "未接",
+      "registration": {
+        "id": "qq_reply",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 637
+      },
+      "piModes": []
+    },
+    {
+      "id": "qq_social_state",
+      "state": "受控",
+      "registration": {
+        "id": "qq_social_state",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 738
+      },
+      "piModes": [
+        "optInAuto",
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_send_private_message",
+      "state": "未接",
+      "registration": {
+        "id": "qq_send_private_message",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 661
+      },
+      "piModes": []
+    },
+    {
+      "id": "qq_send_burst",
+      "state": "本地替代",
+      "registration": {
+        "id": "qq_send_burst",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 810
+      },
+      "piModes": []
+    },
+    {
+      "id": "qq_send_message",
+      "state": "本地替代",
+      "registration": {
+        "id": "qq_send_message",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 852
+      },
+      "piModes": []
+    },
+    {
+      "id": "qq_send_poke",
+      "state": "未接",
+      "registration": {
+        "id": "qq_send_poke",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 899
+      },
+      "piModes": []
+    },
+    {
+      "id": "qq_list_groups",
+      "state": "本地替代",
+      "registration": {
+        "id": "qq_list_groups",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 526
+      },
+      "piModes": []
+    },
+    {
+      "id": "qq_get_group_members",
+      "state": "未接",
+      "registration": {
+        "id": "qq_get_group_members",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 559
+      },
+      "piModes": []
+    },
+    {
+      "id": "qq_get_group_history",
+      "state": "未接",
+      "registration": {
+        "id": "qq_get_group_history",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 582
+      },
+      "piModes": []
+    },
+    {
+      "id": "qq_get_unread_messages",
+      "state": "受控",
+      "registration": {
+        "id": "qq_get_unread_messages",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 700
+      },
+      "piModes": [
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_get_recent_messages",
+      "state": "受控",
+      "registration": {
+        "id": "qq_get_recent_messages",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 719
+      },
+      "piModes": [
+        "optInAuto",
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_mark_read",
+      "state": "受控",
+      "registration": {
+        "id": "qq_mark_read",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 752
+      },
+      "piModes": [
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_get_my_recent_messages",
+      "state": "受控",
+      "registration": {
+        "id": "qq_get_my_recent_messages",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 974
+      },
+      "piModes": [
+        "optInAuto",
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_get_message_detail",
+      "state": "受控",
+      "registration": {
+        "id": "qq_get_message_detail",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 992
+      },
+      "piModes": [
+        "optInAuto",
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_get_active_members",
+      "state": "受控",
+      "registration": {
+        "id": "qq_get_active_members",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1010
+      },
+      "piModes": [
+        "optInAuto",
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_get_prompt",
+      "state": "受控",
+      "registration": {
+        "id": "qq_get_prompt",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 686
+      },
+      "piModes": [
+        "optInAuto",
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_set_wake_config",
+      "state": "受控",
+      "registration": {
+        "id": "qq_set_wake_config",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 770
+      },
+      "piModes": [
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_wait_for_messages",
+      "state": "受控",
+      "registration": {
+        "id": "qq_wait_for_messages",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 923
+      },
+      "piModes": [
+        "optInAuto",
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_report_feedback",
+      "state": "受控",
+      "registration": {
+        "id": "qq_report_feedback",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 951
+      },
+      "piModes": [
+        "optInAuto",
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_memory_append",
+      "state": "受控",
+      "registration": {
+        "id": "qq_memory_append",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1028
+      },
+      "piModes": [
+        "optInAuto",
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_memory_query",
+      "state": "受控",
+      "registration": {
+        "id": "qq_memory_query",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1058
+      },
+      "piModes": [
+        "optInAuto",
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_memory_remove",
+      "state": "受控",
+      "registration": {
+        "id": "qq_memory_remove",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1078
+      },
+      "piModes": [
+        "optInAuto",
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_memory_clear",
+      "state": "受控",
+      "registration": {
+        "id": "qq_memory_clear",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1102
+      },
+      "piModes": [
+        "optInAuto",
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_slang_query",
+      "state": "受控",
+      "registration": {
+        "id": "qq_slang_query",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1124
+      },
+      "piModes": [
+        "optInAuto",
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_slang_submit",
+      "state": "受控",
+      "registration": {
+        "id": "qq_slang_submit",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1143
+      },
+      "piModes": [
+        "optInAuto",
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_get_message_images",
+      "state": "受控",
+      "registration": {
+        "id": "qq_get_message_images",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1168
+      },
+      "piModes": [
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_list_stickers",
+      "state": "未接",
+      "registration": {
+        "id": "qq_list_stickers",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1210
+      },
+      "piModes": []
+    },
+    {
+      "id": "qq_get_sticker_image",
+      "state": "未接",
+      "registration": {
+        "id": "qq_get_sticker_image",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1239
+      },
+      "piModes": []
+    },
+    {
+      "id": "qq_send_sticker",
+      "state": "未接",
+      "registration": {
+        "id": "qq_send_sticker",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1267
+      },
+      "piModes": []
+    },
+    {
+      "id": "qq_collect_sticker",
+      "state": "未接",
+      "registration": {
+        "id": "qq_collect_sticker",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1294
+      },
+      "piModes": []
+    },
+    {
+      "id": "qq_send_voice",
+      "state": "未接",
+      "registration": {
+        "id": "qq_send_voice",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1320
+      },
+      "piModes": []
+    },
+    {
+      "id": "qq_list_voices",
+      "state": "受控",
+      "registration": {
+        "id": "qq_list_voices",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1353
+      },
+      "piModes": [
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_get_self_image",
+      "state": "受控",
+      "registration": {
+        "id": "qq_get_self_image",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1375
+      },
+      "piModes": [
+        "manual"
+      ]
+    },
+    {
+      "id": "qq_sticker_note",
+      "state": "未接",
+      "registration": {
+        "id": "qq_sticker_note",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1403
+      },
+      "piModes": []
+    },
+    {
+      "id": "qq_set_sticker_remark",
+      "state": "未接",
+      "registration": {
+        "id": "qq_set_sticker_remark",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1434
+      },
+      "piModes": []
+    },
+    {
+      "id": "qq_get_forward_msg",
+      "state": "未接",
+      "registration": {
+        "id": "qq_get_forward_msg",
+        "file": "src/mcp-snowluma-safe.js",
+        "line": 1460
+      },
+      "piModes": []
+    },
+    {
+      "id": "web_search",
+      "state": "受控",
+      "registration": {
+        "id": "web_search",
+        "file": "src/mcp-web-search-safe.js",
+        "line": 74
+      },
+      "piModes": [
+        "savedAllBaseAuto",
+        "optInAuto",
+        "manual"
+      ]
+    },
+    {
+      "id": "web_fetch",
+      "state": "受控",
+      "registration": {
+        "id": "web_fetch",
+        "file": "src/mcp-web-search-safe.js",
+        "line": 97
+      },
+      "piModes": [
+        "savedAllBaseAuto",
+        "optInAuto",
+        "manual"
+      ]
+    },
+    {
+      "id": "snowluma_status",
+      "state": "不引入",
+      "registration": {
+        "id": "snowluma_status",
+        "file": "src/mcp-host-server.js",
+        "line": 77
+      },
+      "piModes": []
+    }
+  ],
+  "extensions": [
+    "web_read_link",
+    "qq_get_voice_text",
+    "qq_preview_send"
+  ],
+  "declared": {
+    "freshAuto": [],
+    "savedAllBaseAuto": [
+      "web_fetch",
+      "web_read_link",
+      "web_search"
+    ],
+    "optInAuto": [
+      "qq_get_active_members",
+      "qq_get_message_detail",
+      "qq_get_my_recent_messages",
+      "qq_get_prompt",
+      "qq_get_recent_messages",
+      "qq_memory_append",
+      "qq_memory_clear",
+      "qq_memory_query",
+      "qq_memory_remove",
+      "qq_report_feedback",
+      "qq_slang_query",
+      "qq_slang_submit",
+      "qq_social_state",
+      "qq_wait_for_messages",
+      "web_fetch",
+      "web_read_link",
+      "web_search"
+    ],
+    "manual": [
+      "qq_get_active_members",
+      "qq_get_message_detail",
+      "qq_get_message_images",
+      "qq_get_my_recent_messages",
+      "qq_get_prompt",
+      "qq_get_recent_messages",
+      "qq_get_self_image",
+      "qq_get_unread_messages",
+      "qq_get_voice_text",
+      "qq_list_voices",
+      "qq_mark_read",
+      "qq_memory_append",
+      "qq_memory_clear",
+      "qq_memory_query",
+      "qq_memory_remove",
+      "qq_preview_send",
+      "qq_report_feedback",
+      "qq_set_wake_config",
+      "qq_slang_query",
+      "qq_slang_submit",
+      "qq_social_state",
+      "qq_wait_for_messages",
+      "web_fetch",
+      "web_read_link",
+      "web_search"
+    ]
+  },
+  "note": "Only a static reference and local declaration comparison. Context-dependent tools are a union, not all offered at once. Not a QQ acceptance result."
+}

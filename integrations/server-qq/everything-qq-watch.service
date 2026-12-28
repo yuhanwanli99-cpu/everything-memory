@@ -1,0 +1,21 @@
+[Unit]
+Description=Check the independent QQ receiver heartbeat
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -IB /opt/everything-qq/window/health.py
+RuntimeDirectory=eqqwatch
+RuntimeDirectoryPreserve=yes
+RuntimeDirectoryMode=0700
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths=-/var/lib/everything -/etc/everything -/run/everything-ui -/var/lib/eqqbridge -/var/lib/eqqclient

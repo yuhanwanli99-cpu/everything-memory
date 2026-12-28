@@ -1,0 +1,59 @@
+[Unit]
+Description=Everything primary QQ chat and group inbox
+After=network-online.target everything-qq-bridge.service
+Wants=network-online.target everything-qq-bridge.service
+StartLimitIntervalSec=300
+StartLimitBurst=8
+
+[Service]
+Type=simple
+User=eqqclient
+Group=eqqclient
+SupplementaryGroups=eqqreceive
+StateDirectory=eqqclient
+StateDirectoryMode=0700
+RuntimeDirectory=eqqclient
+RuntimeDirectoryMode=0700
+WorkingDirectory=/opt/everything-qq/linux/opt/QQ
+Environment=HOME=/var/lib/eqqclient
+Environment=LANG=C.UTF-8
+Environment=EQQ_CHAT=1
+Environment=EQQ_HISTORY=1
+Environment=EQQ_RECEIVE_METRICS=1
+Environment=XDG_RUNTIME_DIR=/run/eqqclient
+Environment=LITELOADERQQNT_PROFILE=/opt/everything-qq/profile
+Environment=LD_LIBRARY_PATH=/opt/everything-qq/libs/usr/lib/x86_64-linux-gnu
+ExecStart=/usr/bin/xvfb-run -n 117 -f /run/eqqclient/Xauthority -s "-screen 0 1280x900x24 -nolisten tcp" /usr/bin/dbus-run-session -- /opt/everything-qq/linux/opt/QQ/qq --disable-gpu --disable-dev-shm-usage --lang=zh-CN
+Restart=always
+RestartSec=45s
+TimeoutStopSec=20s
+KillMode=control-group
+Nice=8
+OOMScoreAdjust=450
+UMask=0077
+LimitCORE=0
+TasksMax=400
+CPUQuota=130%
+MemoryHigh=1500M
+MemoryMax=1900M
+MemorySwapMax=256M
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+InaccessiblePaths=-/var/lib/everything -/var/lib/everything-dr -/var/lib/everything-ha -/var/lib/eqqbridge -/opt/everything -/opt/everything-ha -/run/everything-ui -/run/everything-mcp -/etc/everything -/etc/everything-backup -/run/docker.sock -/run/containerd -/run/dbus/system_bus_socket
+SocketBindDeny=ipv4:tcp
+SocketBindDeny=ipv6:tcp
+StandardOutput=null
+StandardError=null
+
+[Install]
+WantedBy=multi-user.target

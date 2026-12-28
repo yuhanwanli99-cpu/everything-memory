@@ -1,0 +1,37 @@
+{
+  "name": "qq_send_sticker",
+  "description": "为当前回复选择一张真实的 QQ 收藏表情，仅提交候选 id。结果 queued 代表待发，不是已送达；不要声称已经发送。",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "maxLength": 23,
+        "description": "本轮候选表情 id"
+      }
+    },
+    "required": [
+      "id"
+    ],
+    "additionalProperties": false
+  },
+  "optionalAfter": "qq_list_stickers",
+  "version": "0.3.13",
+  "runtime": "pi-agent",
+  "enabledByDefault": false,
+  "required": [
+    "trusted login and settings owner",
+    "current QQ 9.9.38-55173 window",
+    "group 9900009901 fresh calibration",
+    "saved enabled + explicit session stickers",
+    "send + issued favorite; solo flag for no caption"
+  ],
+  "files": [
+    "src/stickers.js",
+    "src/sticker-library.js",
+    "src/sticker-native.js",
+    "src/settings-host.js",
+    "src/auto-reply.js"
+  ],
+  "verification": "offline_tests_only_pending_live_qq"
+}

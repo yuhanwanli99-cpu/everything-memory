@@ -1,0 +1,37 @@
+{
+  "name": "qq_list_stickers",
+  "description": "在本账号已同步的 QQ 收藏里按名称、情绪或场景检索，query 为空时列出候选。仅使用本轮返回的 id。",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "maxLength": 32,
+        "description": "关键词，可为空"
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "additionalProperties": false
+  },
+  "optionalAfter": null,
+  "version": "0.3.13",
+  "runtime": "pi-agent",
+  "enabledByDefault": false,
+  "required": [
+    "trusted login and settings owner",
+    "current QQ 9.9.38-55173 window",
+    "group 9900009901 fresh calibration",
+    "saved enabled + explicit session stickers",
+    "current account synchronized collection"
+  ],
+  "files": [
+    "src/stickers.js",
+    "src/sticker-library.js",
+    "src/sticker-native.js",
+    "src/settings-host.js",
+    "src/auto-reply.js"
+  ],
+  "verification": "offline_tests_only_pending_live_qq"
+}

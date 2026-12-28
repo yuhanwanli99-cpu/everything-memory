@@ -1,0 +1,43 @@
+[Unit]
+Description=Everything private QQ bridge, group inbox and scoped replies
+After=local-fs.target
+StartLimitIntervalSec=120
+StartLimitBurst=10
+
+[Service]
+Type=simple
+User=eqqbridge
+Group=eqqreceive
+SupplementaryGroups=everything-link
+WorkingDirectory=/opt/everything-qq/bridge
+ExecStart=/usr/bin/python3 -E -s -B /opt/everything-qq/bridge/bridge.py
+Restart=always
+RestartSec=8
+StateDirectory=eqqbridge
+StateDirectoryMode=0700
+RuntimeDirectory=eqqbridge
+RuntimeDirectoryMode=0750
+UMask=0077
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+InaccessiblePaths=-/var/lib/everything -/etc/everything -/etc/everything-backup -/var/lib/eqqclient -/run/docker.sock
+MemoryMax=120M
+CPUQuota=35%
+TasksMax=48
+LimitCORE=0
+StandardOutput=null
+StandardError=null
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,41 @@
+[Unit]
+Description=Export the QQ bridge recovery files as an independent encrypted envelope
+After=local-fs.target
+Before=everything-backup.service
+
+[Service]
+Type=oneshot
+User=root
+Group=everything
+ExecStart=/usr/bin/python3 -IB /opt/everything-qq/archive/qq_archive.py
+RuntimeDirectory=everything-qq-archive
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+UMask=0077
+TimeoutStartSec=90s
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+PrivateNetwork=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+LockPersonality=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX
+ReadWritePaths=/run/everything-qq-archive
+InaccessiblePaths=-/var/lib/eqqclient -/run/eqqclient -/run/eqqbridge -/opt/everything-qq/linux -/var/lib/everything -/var/lib/everything-dr -/var/lib/everything-ha -/etc/everything -/etc/everything-ha -/run/everything-ui -/run/everything-mcp -/run/docker.sock
+StandardOutput=null
+StandardError=null
+MemoryMax=192M
+MemorySwapMax=0
+TasksMax=16
+LimitCORE=0

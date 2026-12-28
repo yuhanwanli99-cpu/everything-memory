@@ -1,0 +1,14 @@
+{
+  "upstream": "https://github.com/earendil-works/pi",
+  "package": "@earendil-works/pi-agent-core",
+  "version": "1.8.0",
+  "license": "MIT",
+  "artifact": "pi-core.cjs",
+  "bytes": 158273,
+  "sha256": "01a3814075d820c5d76aedb581c48cf7dea83073e91ccebca3115566dbb71f40",
+  "components": ["Pi Agent Core", "Pi AI transcript helpers", "Pi Schema"],
+  "externalImports": [],
+  "providerSdkIncluded": false,
+  "telemetryIncluded": false,
+  "origin": "Locally built standalone Pi compatibility fixture, reused byte for byte. No old chat implementation copied."
+}

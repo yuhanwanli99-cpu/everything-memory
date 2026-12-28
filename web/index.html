@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fdfcf9">
+  <title>Everything · 日常聊天</title>
+  <link rel="icon" href="/brand.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/workspace.css">
+  <script src="/app.js" defer></script>
+  <script src="/workspace.js" defer></script>
+</head>
+<body>
+  <svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="i-modules" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><path d="M17.5 2.8v7.4m-3.7-3.7h7.4"/></symbol>
+      <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M3.5 20.5 16 8M7 17C2 8 10 4 21 3c-1 11-5 19-14 14Z"/></symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.5C9 18.2 2.7 14.1 2.7 8.9A5 5 0 0 1 12 6.4a5 5 0 0 1 9.3 2.5c0 5.2-6.3 9.3-9.3 11.6Z"/><path d="M6.4 9.2c0-.9.6-1.7 1.5-1.9"/></symbol>
+      <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="7.5" r="3.5"/><path d="M2.5 20v-1.5a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5V20m0-16a3.6 3.6 0 0 1 0 7m2.5 2.6a5 5 0 0 1 3.5 4.9V20"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.7 14.1A9 9 0 0 1 9.9 3.3a9 9 0 1 0 10.8 10.8Z"/></symbol>
+      <symbol id="i-auto" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2.5"/><path d="M8 21h8m-4-3v3"/></symbol>
+      <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+      <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M6 4.5Q6 2 8 3.2L20 11q1.5 1 0 2L8 20.8Q6 22 6 19.5Z"/></symbol>
+      <symbol id="i-plan" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="16.5" rx="3"/><path d="M8 2v5m8-5v5M4 10h16m-11 5 2 2 4-4"/></symbol>
+      <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2 12h5l3-8 4 16 3-8h5"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M5 9v-.5a7 7 0 1 1 14 0V9c0 5-7 12.5-7 12.5S5 14 5 9Z"/><circle cx="12" cy="9" r="2.7"/></symbol>
+      <symbol id="i-rail" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5zM8 12l3 3 5-6"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 11.5c0 5-4 8.5-9 8.5a10 10 0 0 1-4.6-1.1L3 20.5l1.3-4.8A8.2 8.2 0 0 1 3 11.5C3 6.6 7 3 12 3s9 3.6 9 8.5Z"/><path d="M8.4 10h7.2m-7.2 3.5h4.8"/></symbol>
+      <symbol id="i-pair" viewBox="0 0 24 24"><path d="m9 15 6-6M9.5 7.5l3.8-3.8a5 5 0 0 1 7 7l-3.8 3.8M14.5 16.5l-3.8 3.8a5 5 0 0 1-7-7l3.8-3.8"/></symbol>
+      <symbol id="i-library" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8l10-5Zm-9.8 9L12 17l9.8-5M2.2 16.2 12 21l9.8-4.8"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><circle cx="5" cy="18" r="3"/><circle cx="19" cy="18" r="3"/><path d="m10.5 7.6-4 7.8m7-7.8 4 7.8M8 18h8"/></symbol>
+      <symbol id="i-plug" viewBox="0 0 24 24"><path d="M7 7h10a1 1 0 0 1 1 1v3a6 6 0 0 1-12 0V8a1 1 0 0 1 1-1Zm2 0V2m6 5V2m-3 15v5"/></symbol>
+      <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 4H5.5A2.5 2.5 0 0 0 3 6.5v12A2.5 2.5 0 0 0 5.5 21h12a2.5 2.5 0 0 0 2.5-2.5V12M16.5 4.5l3 3m-1.6-4.4a2.1 2.1 0 0 1 3 3l-9.6 9.6-4 1 1-4Z"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+      <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3.5"/><path d="M4 5.5v13c0 2 3.6 3.5 8 3.5s8-1.5 8-3.5v-13M4 12c0 2 3.6 3.5 8 3.5s8-1.5 8-3.5"/></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></symbol>
+      <symbol id="i-goto" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+      <symbol id="i-tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+      <symbol id="i-note" viewBox="0 0 24 24"><path d="M13 3H6a2 2 0 0 0-2 2v14c0 1 .9 2 2 2h12c1.1 0 2-1 2-2V10Zm0 0v7h7M8 12h3m-3 4h8"/></symbol>
+      <symbol id="i-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
+      <symbol id="i-no" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></symbol>
+      <symbol id="i-unknown" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/><path d="M9.7 9a2.3 2.3 0 0 1 4.6 0c0 2.4-2.3 2-2.3 4.2m0 3h.01"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M15.5 5v-.5C15.5 3.7 14.6 3 14 3H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h.5"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20.5 10A9 9 0 0 0 5 6.3L3 9m0-5v5h5m-4.5 5A9 9 0 0 0 19 17.7l2-2.7m0 5v-5h-5"/></symbol>
+      <symbol id="i-swap" viewBox="0 0 24 24"><path d="M3 8h17l-4-4M21 16H4l4 4"/></symbol>
+      <symbol id="i-light" viewBox="0 0 24 24"><path d="M9 21h6m-6-4c0-3-4-3.5-4-8a7 7 0 0 1 14 0c0 4.5-4 5-4 8Z"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.4"/><path d="m16 16 5 5"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3m4 0-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6m5 4v7m4-7v7"/></symbol>
+      <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5-7 5Z"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></symbol>
+      <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 7h10m4 0h2M4 17h2m4 0h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+    </defs>
+  </svg>
+  <div class="app">
+    <button class="nav-cover" tabindex="-1" aria-label="关闭导航" data-action="close-nav" hidden></button>
+    <aside id="sidebar" aria-label="工作区">
+      <div class="brand">
+        <img src="/brand.svg" width="36" height="36" alt="">
+        <span>Everything</span>
+        <button id="collapse-sidebar" class="icon-btn desktop" aria-label="收起侧栏" title="收起侧栏"><svg><use href="#i-rail"/></svg></button>
+        <button class="icon-btn mobile" aria-label="关闭导航" data-action="close-nav"><svg><use href="#i-close"/></svg></button>
+      </div>
+      <button id="new-chat" class="button accent" data-action="new-chat">
+        <svg><use href="#i-plus"/></svg>新对话<kbd>Alt N</kbd>
+      </button>
+      <button class="find-any" id="quick-find"><svg><use href="#i-search"/></svg>快速查找<kbd>Ctrl K</kbd></button>
+      <nav aria-label="主导航">
+        <a href="#chat" aria-current="page"><svg><use href="#i-chat"/></svg>日常聊天</a>
+        <a href="#companion"><svg><use href="#i-heart"/></svg>陪伴<span id="care-count" hidden></span></a>
+        <a href="#ask"><svg><use href="#i-search"/></svg>记忆问答</a>
+        <a href="#library"><svg><use href="#i-library"/></svg>记忆库<span id="library-count"></span></a>
+        <a href="#layers"><svg><use href="#i-layers"/></svg>三层记忆</a>
+        <a href="#plugins"><svg><use href="#i-modules"/></svg>常用查询</a>
+        <button id="qq-access" data-action="qq-settings" aria-haspopup="dialog">
+          <svg><use href="#i-pair"/></svg>QQ 共享记忆<span class="qq-bot-status">官方<span id="qq-state" class="qq-state">查询中</span></span>
+        </button>
+        <a href="#mcp"><svg><use href="#i-plug"/></svg>MCP 接入</a>
+      </nav>
+      <section id="chat-recents" class="recents" aria-label="最近对话">
+        <div class="recent-heading">
+          <h2>最近对话</h2>
+          <button id="refresh-chats" class="icon-btn" aria-label="刷新最近对话" title="刷新最近对话"><svg><use href="#i-refresh"/></svg></button>
+        </div>
+        <div id="chat-list"><p>正在读取…</p></div>
+      </section>
+      <section id="ask-recents" class="recents" aria-label="本次会话的最近提问" hidden>
+        <h2>最近提问</h2>
+        <div id="recent"></div>
+      </section>
+      <div class="sidebar-bottom">
+      <button class="local" id="system-open" type="button" title="知识库" aria-haspopup="dialog" aria-label="查看系统状态">
+        <div class="local-icon"><svg><use href="#i-db"/></svg><i></i></div>
+        <div><strong>知识库</strong><span id="connection">正在连接…</span></div>
+        <svg><use href="#i-right"/></svg>
+      </button>
+      <button id="theme" type="button" class="icon-btn" aria-label="外观设置" title="外观设置" aria-haspopup="dialog"><svg><use href="#i-sun"/></svg></button>
+      </div>
+    </aside>
+    <main>
+      <header class="topbar">
+        <button id="menu-btn" class="icon-btn mobile" aria-label="打开导航" aria-controls="sidebar" aria-expanded="false" data-action="open-nav"><svg><use href="#i-menu"/></svg></button>
+        <button id="expand-sidebar" class="icon-btn desktop" aria-label="展开侧栏" title="展开侧栏"><svg><use href="#i-rail"/></svg></button>
+        <h1 id="page-name">日常聊天</h1>
+        <button id="chat-model" type="button" aria-haspopup="dialog" title="查看模型和记忆设置" aria-label="查看模型和记忆设置">
+          <i></i><span>正在连接…</span><svg><use href="#i-info"/></svg>
+        </button>
+        <button id="delete-chat" class="icon-btn" aria-label="删除对话" title="删除对话" hidden><svg><use href="#i-trash"/></svg></button>
+        <button id="mobile-chat" class="icon-btn" aria-label="新对话" title="新对话" data-action="new-chat"><svg><use href="#i-pen"/></svg></button>
+        <button id="new-ask" class="text-btn" hidden><svg><use href="#i-pen"/></svg>新问答</button>
+        <button id="companion-refresh" class="text-btn" type="button" hidden><svg><use href="#i-refresh"/></svg>刷新</button>
+        <button id="layers-refresh" class="text-btn" type="button" hidden><svg><use href="#i-refresh"/></svg>刷新</button>
+        <button id="plugin-import" class="text-btn" type="button" hidden><svg><use href="#i-import"/></svg>导入</button>
+        <button id="plugin-add" class="button accent" type="button" hidden><svg><use href="#i-plus"/></svg>新建查询</button>
+        <button id="create" class="button" data-action="create"><svg><use href="#i-plus"/></svg>新增记忆</button>
+      </header>
+      <div id="startup-error" role="alert" hidden></div>
+      <section id="chat" class="page is-empty" aria-label="日常聊天">
+        <div id="chat-scroll">
+          <div id="chat-messages" class="answer-wrap" role="log" aria-label="聊天记录" aria-live="polite"></div>
+        </div>
+        <div class="dock" id="chat-dock">
+          <div id="chat-welcome">
+            <img class="landscape" src="/scene.svg" alt="" width="360" height="138">
+            <h2>今天想聊点什么？</h2>
+            <p id="chat-subtitle">聊聊近况，理清思路，或一起回顾过去的决定。</p>
+            <button id="care-due" class="text-btn" type="button" hidden><svg><use href="#i-heart"/></svg><span></span></button>
+            <button id="qq-mobile" class="text-btn mobile" data-action="qq-settings" aria-haspopup="dialog">
+              <svg><use href="#i-pair"/></svg>QQ 共享记忆<span class="qq-bot-status">官方<span id="qq-mobile-state" class="qq-state">查询中</span></span>
+            </button>
+          </div>
+          <div id="chat-unavailable" role="status" hidden>
+            <span></span>
+            <button id="check-model" type="button" class="text-btn"><svg><use href="#i-refresh"/></svg>重新检查</button>
+          </div>
+          <form id="chat-composer" class="composer">
+            <textarea aria-label="聊天消息" aria-describedby="chat-privacy" id="message" maxlength="3000" rows="1" placeholder="写下想法，或问问我记得什么…" autocomplete="off" enterkeyhint="send" required></textarea>
+            <div class="composer-row">
+              <label class="switch-label" id="remember-label" title="只提炼你的发言。关闭后仍保留聊天记录，聊天模型仍会使用近期上下文和相关记忆。">
+                <input id="remember" type="checkbox" role="switch" aria-describedby="chat-privacy" checked>
+                <span class="switch"></span>自动提炼记忆
+              </label>
+              <button type="button" id="summary-model" aria-haspopup="dialog" aria-label="查看摘要模型"><i></i><span>摘要模型</span></button>
+              <span id="message-count" hidden></span>
+              <button id="chat-send" class="send" type="submit" aria-label="发送消息" title="发送消息（Enter）" disabled><svg><use href="#i-up"/></svg></button>
+            </div>
+          </form>
+          <div id="chat-prompts" aria-label="选择一个话题，编辑后发送">
+            <button class="preset" type="button" data-prompt="我最近有哪些计划？"><svg><use href="#i-plan"/></svg>我的计划</button>
+            <button class="preset" type="button" data-prompt="帮我回顾一下最近一周的事。"><svg><use href="#i-history"/></svg>近期回顾</button>
+            <button class="preset" type="button" data-prompt="帮我梳理一下最近做过的决定，有哪些值得重新考虑？"><svg><use href="#i-light"/></svg>复盘决定</button>
+            <button class="preset" type="button" data-prompt="有哪些想法还需要核实？"><svg><use href="#i-unknown"/></svg>待核实</button>
+          </div>
+          <div class="chat-scope"><svg><use href="#i-shield"/></svg><p id="chat-privacy"></p></div>
+        </div>
+        <div id="qq-thread" class="dock" hidden>
+          <div class="qq-thread-bar">
+            <button class="text-btn" data-action="qq-settings" aria-haspopup="dialog">
+              <svg><use href="#i-pair"/></svg>官方 QQ 私聊<span id="qq-thread-state" class="qq-state"></span>
+            </button>
+            <button class="button" data-action="new-chat"><svg><use href="#i-pen"/></svg>新建网页对话</button>
+          </div>
+          <p>这里仅供查看。请在 QQ 里直接发送普通文字，或另开网页对话。</p>
+        </div>
+      </section>
+      <div id="ask" class="page" hidden>
+        <section id="conversation" aria-label="问答内容">
+          <div class="answer-scroll">
+            <div class="answer-wrap">
+              <article id="response" aria-live="polite"><div class="loader">正在读取记忆…</div></article>
+              <div id="inline-evidence" hidden></div>
+            </div>
+          </div>
+          <div class="dock">
+            <div id="presets" aria-label="示例问题"></div>
+            <form id="composer" class="composer">
+              <textarea aria-label="输入问题" id="question" maxlength="1024" rows="1" placeholder="问问你的记忆库…" autocomplete="off" required></textarea>
+              <div class="composer-row">
+                <label class="switch-label" title="开启后用「记住……」录入记忆，也会保存本次会话的新提问。普通提问不作为事实依据。">
+                  <input id="save-question" type="checkbox" role="switch">
+                  <span class="switch"></span>自动记忆
+                </label>
+                <button id="send" class="send" type="submit" aria-label="发送问题" title="发送问题（Enter）" disabled><svg><use href="#i-up"/></svg></button>
+              </div>
+            </form>
+          </div>
+        </section>
+        <aside id="evidence" aria-label="回答依据" hidden></aside>
+      </div>
+      <section id="library" class="page scroll-view" aria-label="记忆库" hidden>
+        <div class="content">
+          <header class="section-head"><h2>我的记忆</h2><p>查找原话，修正记录，给过去的判断补上结果。</p></header>
+          <div class="library-tools">
+            <label class="search"><svg><use href="#i-search"/></svg><input id="library-query" type="search" aria-label="搜索记忆" placeholder="搜索记忆…" autocomplete="off" maxlength="500"></label>
+            <label class="filter"><svg><use href="#i-filter"/></svg>
+              <select id="kind-filter" aria-label="筛选记忆类型">
+                <option value="">全部类型</option><option value="fact">事实</option><option value="plan">计划</option><option value="hypothesis">假设</option><option value="decision">决定</option><option value="note">笔记</option><option value="outcome">反馈</option>
+              </select><svg><use href="#i-down"/></svg>
+            </label>
+          </div>
+          <div class="chip-tabs" id="library-types" role="group" aria-label="快速筛选记忆类型"></div>
+          <div class="list-bar"><div id="library-result" aria-live="polite"></div>
+            <button class="text-btn" data-action="summarize"><svg><use href="#i-note"/></svg>近期摘要</button>
+            <button class="text-btn" data-action="refresh-library"><svg><use href="#i-refresh"/></svg>刷新</button>
+          </div>
+          <div id="records"></div>
+          <div id="pagination"></div>
+        </div>
+      </section>
+      <section id="layers" class="page scroll-view" aria-label="三层记忆" hidden>
+        <div class="content">
+          <div id="layers-tabs" role="group" aria-label="记忆与群聊管理">
+            <button type="button" data-layer="personal" aria-pressed="true"><svg><use href="#i-pen"/></svg>个人<span></span></button>
+            <button type="button" data-layer="social" aria-pressed="false"><svg><use href="#i-people"/></svg>社交<span></span></button>
+            <button type="button" data-layer="persona" aria-pressed="false"><svg><use href="#i-heart"/></svg>人格<span></span></button>
+            <button type="button" data-layer="topics" aria-pressed="false"><svg><use href="#i-chat"/></svg>群聊归纳</button>
+            <button type="button" data-layer="intake" aria-pressed="false"><svg><use href="#i-filter"/></svg>群收件</button>
+          </div>
+          <label class="search" id="layers-search">
+            <svg><use href="#i-search"/></svg>
+            <input id="layers-query" type="search" autocomplete="off" maxlength="1024" placeholder="搜索个人、社交和人格记忆" aria-label="搜索三层记忆">
+          </label>
+          <div class="chip-tabs" id="topics-kinds" role="group" aria-label="群聊归纳筛选" hidden>
+            <button type="button" data-kind="all" aria-pressed="true">全部归纳</button>
+            <button type="button" data-kind="topic" aria-pressed="false">话题</button>
+            <button type="button" data-kind="relation" aria-pressed="false">人物关系</button>
+            <button type="button" data-kind="originals" aria-pressed="false">原文</button>
+          </div>
+          <section id="group-history" class="ly-history" aria-labelledby="history-title" hidden>
+            <header>
+              <h2 id="history-title"><svg aria-hidden="true"><use href="#i-history"/></svg>群聊历史</h2>
+              <span id="history-phase" class="ly-tag" role="status"></span>
+              <div id="history-actions"></div>
+            </header>
+            <div id="history-info">
+              <p id="history-hold" role="status" hidden></p>
+              <div id="history-stock" hidden>
+                <strong id="history-saved"></strong>
+                <span id="history-days" hidden></span>
+                <span id="history-open">
+                  <span id="history-no-notes" hidden>暂无多条归纳</span>
+                  <button id="history-originals" type="button" class="text-btn" aria-controls="layers-content" title="清除搜索词并打开群聊原文">核对原文</button>
+                </span>
+              </div>
+              <div class="ly-history-progress">
+                <span id="history-groups"></span>
+                <progress id="history-progress" aria-label="已完成扫描的群" hidden></progress>
+                <span id="history-imported"></span>
+              </div>
+              <details>
+                <summary>导入与归纳详情</summary>
+                <div class="ly-history-grid">
+                  <div>
+                    <h3>本次扫描</h3>
+                    <p id="history-scan"></p>
+                    <p id="history-skips"></p>
+                    <p class="ly-description" id="history-updated"></p>
+                  </div>
+                  <div>
+                    <h3>历史资料汇总</h3>
+                    <p id="history-range" hidden></p>
+                    <p id="history-live" hidden></p>
+                    <p id="history-queue"></p>
+                    <p id="history-notes"></p>
+                  </div>
+                </div>
+                <div id="history-analysis" hidden>
+                  <h3>历史补录的处理情况（不含实时收件）</h3>
+                  <p id="history-analysis-counts"></p>
+                  <p class="ly-description">落单消息中明确的计划或偏好可选摘到「社交」。单条选摘不会建立人物关系。</p>
+                </div>
+                <p class="ly-description">只读取小号在 QQ 客户端可见的群历史，部分群可能没有可读记录。历史消息仅在本地归纳，不触发回复。</p>
+              </details>
+            </div>
+          </section>
+          <div id="layers-status" role="status"></div>
+          <div id="layers-content"></div>
+        </div>
+      </section>
+      <section id="companion" class="page scroll-view" aria-label="陪伴" hidden>
+        <div class="content">
+          <div id="companion-tabs" role="group" aria-label="陪伴功能">
+            <button type="button" data-panel="care" aria-pressed="true"><svg><use href="#i-heart"/></svg>关怀待办</button>
+            <button type="button" data-panel="people" aria-pressed="false"><svg><use href="#i-people"/></svg>人物关系</button>
+            <button type="button" data-panel="identity" aria-pressed="false"><svg><use href="#i-pair"/></svg>跨端身份</button>
+          </div>
+          <div id="companion-status" role="status">正在读取…</div>
+          <div id="companion-content"></div>
+        </div>
+      </section>
+      <section id="plugins" class="page scroll-view" aria-label="常用查询" hidden>
+        <div class="content">
+          <header class="section-head"><h2>常看的记忆</h2><p>保存常用的筛选条件，随时查看最新结果和原始记录。</p></header>
+          <div class="plugin-tools">
+            <div class="chip-tabs" id="plugin-tabs" role="group" aria-label="筛选查询">
+              <button data-filter="all" aria-pressed="true">全部</button>
+              <button data-filter="builtin" aria-pressed="false">内置</button>
+              <button data-filter="custom" aria-pressed="false">自建</button>
+            </div>
+            <label class="search"><svg><use href="#i-search"/></svg><input id="plugin-query" type="search" aria-label="搜索常用查询" placeholder="查找名称、描述或关键词" autocomplete="off" maxlength="120"></label>
+          </div>
+          <div class="plugin-results"><span id="plugin-result" role="status">正在读取…</span><button type="button" class="text-btn" id="plugin-refresh"><svg><use href="#i-refresh"/></svg>刷新</button></div>
+          <div id="plugin-grid" class="plugin-grid"></div>
+          <p class="privacy" id="plugin-scope"><svg><use href="#i-shield"/></svg><span>常用查询仅在网页中使用。查询结果不会发送给聊天模型，也不会写进聊天记录。</span></p>
+        </div>
+      </section>
+      <section id="mcp" class="page scroll-view" aria-label="MCP 接入" hidden>
+        <div class="content mcp-content">
+          <div class="mcp-logo"><svg><use href="#i-plug"/></svg></div>
+          <h2>让不同的 Agent 共用记忆</h2>
+          <p>下方配置默认只读，Agent 可以检索记忆，不能修改或删除。选择客户端，将配置合并到已有 MCP 设置，重新加载后即可查询。</p>
+          <p id="mcp-ssh" hidden></p>
+          <section class="mcp-check">
+            <div class="probe-row">
+              <div><strong id="probe-title">双客户端自测</strong><p id="probe-detail">在独立临时库里验证写入、跨进程检索和反例回查。</p></div>
+              <button type="button" class="button" id="run-check">运行自测</button>
+            </div>
+            <div id="check-result" role="status" hidden></div>
+          </section>
+          <div class="mcp-tabs" role="group" aria-label="选择 MCP 客户端">
+            <button data-config="mcp" aria-pressed="true">通用 JSON</button>
+            <button data-config="opencode" aria-pressed="false">OpenCode v2</button>
+            <button data-config="opencode_v1" aria-pressed="false">OpenCode v1</button>
+            <button data-config="codex" aria-pressed="false">Codex</button>
+          </div>
+          <div class="code-panel">
+            <div class="code-bar"><span id="config-format">JSON</span><button class="text-btn" data-action="copy-config" disabled><svg><use href="#i-copy"/></svg>复制配置</button></div>
+            <pre><code id="mcp-code"></code></pre>
+          </div>
+          <div class="privacy"><svg><use href="#i-info"/></svg><p>请只接入可信的客户端。Agent 可能将查到的内容发送给它使用的模型。接入 MCP 不会自动同步历史聊天。</p></div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <dialog id="sheet" aria-labelledby="sheet-title">
+    <div class="sheet-bar"><h2 id="sheet-title">记忆详情</h2><button class="icon-btn" data-action="close-sheet" aria-label="关闭"><svg><use href="#i-close"/></svg></button></div>
+    <div id="sheet-body"></div>
+    <div id="sheet-error" role="alert" hidden></div>
+    <div id="sheet-footer"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

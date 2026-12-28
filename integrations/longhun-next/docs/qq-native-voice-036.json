@@ -1,0 +1,73 @@
+{
+  "schema": 1,
+  "version": "0.3.12",
+  "capability": "qq_native_voice_text",
+  "mode": "host_only",
+  "modelCallable": false,
+  "relatedReviewedTool": "qq_get_voice_text",
+  "defaultEnabled": false,
+  "verification": "offline_only_reuse_and_live_reply_pending_qq",
+  "group": "9900009901",
+  "operatorConsent": [
+    "saved getVoiceText",
+    "session voice or voiceTest",
+    "one-time confirmed voice calibration per account and QQ build; explicit voice opt-in and fresh group cue every session"
+  ],
+  "nativeReceipt": [
+    "bound request",
+    "callback zero",
+    "matching PTT update",
+    "expected test transcript"
+  ],
+  "voiceTest": {
+    "automaticConversionAttempts": 1,
+    "modelCalls": 0,
+    "chatSubmissions": 0
+  },
+  "live": {
+    "requiresOrdinaryMode": true,
+    "requiresValidatedTrial": true,
+    "maxSeconds": 60,
+    "maxTranscriptsPerMinute": 6,
+    "audioRead": false,
+    "persistentMemory": false,
+    "web": false,
+    "reply": "optional text only",
+    "verification": "pending_qq_model_reply"
+  },
+  "implementation": [
+    "src/auto-voice.js",
+    "src/auto-reply.js",
+    "src/preload.js",
+    "src/workbench-media.js",
+    "src/settings-host.js",
+    "src/voice-calibration.js",
+    "src/account-config.js",
+    "src/main.cjs"
+  ],
+  "tests": [
+    "test/connection.test.js",
+    "test/settings.test.js"
+  ],
+  "verifier": "scripts/verify-auto-run.mjs",
+  "evidence": {
+    "path": "acceptance/0.3.11/native-voice-selftest.json",
+    "sha256": "cae94b0e4ebc59a346368296d999bca1ca9ee975937761565c45bae95f95765b",
+    "version": "0.3.11",
+    "scope": "prior_native_selftest_only"
+  },
+  "calibration": {
+    "protocol": "qq-ptt-v1",
+    "scope": [
+      "account",
+      "QQ full build",
+      "group",
+      "media root digest"
+    ],
+    "reusable": true,
+    "alwaysRepeatOnSelfTest": true,
+    "persistTranscript": false,
+    "persistAudio": false,
+    "persistRuntimeAuthorization": false
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "name": "qq_sticker_note",
+  "description": "仅修改本地收藏项的语义备注，note 写名称、情绪、使用场景，最多 64 字。不改 QQ 官方备注。",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "maxLength": 23,
+        "description": "本轮候选表情 id"
+      },
+      "note": {
+        "type": "string",
+        "maxLength": 64,
+        "description": "名称、情绪和使用场景"
+      }
+    },
+    "required": [
+      "id",
+      "note"
+    ],
+    "additionalProperties": false
+  },
+  "optionalAfter": "qq_list_stickers",
+  "version": "0.3.13",
+  "runtime": "pi-agent",
+  "enabledByDefault": false,
+  "required": [
+    "trusted login and settings owner",
+    "current QQ 9.9.38-55173 window",
+    "group 9900009901 fresh calibration",
+    "saved enabled + explicit session stickers",
+    "notes + issued favorite"
+  ],
+  "files": [
+    "src/stickers.js",
+    "src/sticker-library.js",
+    "src/sticker-native.js",
+    "src/settings-host.js",
+    "src/auto-reply.js"
+  ],
+  "verification": "offline_tests_only_pending_live_qq"
+}

@@ -1,0 +1,10 @@
+{
+  "manifest_version": 4,
+  "type": "extension",
+  "name": "Everything 群收件和小号对话",
+  "slug": "everything_inbox",
+  "description": "群文字交给本地摘要队列。按配置回复好友私聊和指定群内对本账号的提及。",
+  "version": "1.2.0",
+  "platform": ["linux"],
+  "injects": {"main":"./plugin.cjs"}
+}

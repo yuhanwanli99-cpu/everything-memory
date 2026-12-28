@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Everything offsite backup at 04:00 in Shanghai
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 Asia/Shanghai
+Persistent=true
+AccuracySec=1s
+Unit=everything-backup.service
+
+[Install]
+WantedBy=timers.target

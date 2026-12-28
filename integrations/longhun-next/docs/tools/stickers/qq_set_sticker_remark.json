@@ -1,0 +1,43 @@
+{
+  "name": "qq_set_sticker_remark",
+  "description": "更新本人 QQ 收藏表情的官方备注（最多 20 字），仅当明确需要时使用。与本地备注不同。",
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "maxLength": 23,
+        "description": "本轮候选表情 id"
+      },
+      "note": {
+        "type": "string",
+        "maxLength": 20,
+        "description": "新 QQ 备注"
+      }
+    },
+    "required": [
+      "id",
+      "note"
+    ],
+    "additionalProperties": false
+  },
+  "optionalAfter": "qq_list_stickers",
+  "version": "0.3.13",
+  "runtime": "pi-agent",
+  "enabledByDefault": false,
+  "required": [
+    "trusted login and settings owner",
+    "current QQ 9.9.38-55173 window",
+    "group 9900009901 fresh calibration",
+    "saved enabled + explicit session stickers",
+    "remark + calibrated QQ build + current favorite"
+  ],
+  "files": [
+    "src/stickers.js",
+    "src/sticker-library.js",
+    "src/sticker-native.js",
+    "src/settings-host.js",
+    "src/auto-reply.js"
+  ],
+  "verification": "offline_tests_only_pending_live_qq"
+}

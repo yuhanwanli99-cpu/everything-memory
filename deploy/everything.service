@@ -1,0 +1,52 @@
+[Unit]
+Description=Everything private memory, QQ gateway and local summaries
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=main
+TimeoutStartSec=120
+WatchdogSec=120
+WatchdogSignal=SIGKILL
+User=everything
+Group=everything-link
+WorkingDirectory=/opt/everything
+RuntimeDirectory=everything-ui
+RuntimeDirectoryMode=0750
+UMask=0077
+LoadCredentialEncrypted=go.key:/etc/everything/go.cred
+LoadCredentialEncrypted=qq.json:/etc/everything/qq.cred
+Environment=EVERYTHING_VPS=1 EVERYTHING_CPU_THREADS=3
+Environment=OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=3 TOKENIZERS_PARALLELISM=false HF_HUB_OFFLINE=1
+ExecStartPre=/usr/bin/test -s /var/lib/everything/personal.sqlite3
+ExecStart=/opt/everything/.venv/bin/python -B -u -X utf8 /opt/everything/run.py --personal
+Restart=always
+RestartSec=8
+KillMode=mixed
+TimeoutStopSec=45
+MemoryHigh=3500M
+MemoryMax=4G
+MemorySwapMax=256M
+CPUQuota=300%
+TasksMax=160
+LimitCORE=0
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/everything /run/everything-ui
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectKernelLogs=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

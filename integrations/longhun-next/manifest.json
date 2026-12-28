@@ -1,0 +1,14 @@
+{
+  "manifest_version": 4,
+  "type": "extension",
+  "name": "龙魂bot Next",
+  "slug": "longhun_next",
+  "description": "独立 Pi Agent 插件：二代仿真、忙时排队、独立记忆、Everything 逐条共享与联网工具。自动回复仅限指定群，需手动开启，校准后持续运行，默认关闭。",
+  "version": "0.3.15",
+  "platform": ["win32"],
+  "injects": {
+    "renderer": "./src/settings.js",
+    "main": "./src/main.cjs",
+    "preload": "./src/preload.js"
+  }
+}

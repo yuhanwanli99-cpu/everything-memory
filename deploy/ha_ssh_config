@@ -1,0 +1,19 @@
+Host ha-replica
+    HostName 198.51.100.72
+    User everything-ha
+    AddressFamily inet
+    HostKeyAlgorithms ssh-ed25519
+    UserKnownHostsFile /etc/everything-ha/known_hosts
+    GlobalKnownHostsFile /dev/null
+    UpdateHostKeys no
+    IdentitiesOnly yes
+    IdentityAgent none
+    PreferredAuthentications publickey
+    StrictHostKeyChecking yes
+    BatchMode yes
+    ClearAllForwardings yes
+    RequestTTY no
+    ConnectTimeout 4
+    ServerAliveInterval 4
+    ServerAliveCountMax 2
+    LogLevel ERROR

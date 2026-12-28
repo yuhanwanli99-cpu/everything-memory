@@ -1,0 +1,35 @@
+[Unit]
+Description=Everything standby promotion guard
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+WorkingDirectory=/opt/everything-ha
+RuntimeDirectory=everything-ha-standby
+RuntimeDirectoryMode=0755
+ExecStart=/usr/bin/python3 -IB /opt/everything-ha/ha_host.py standby
+ReadWritePaths=/var/lib/everything-ha /var/lib/everything-recovery /var/lib/everything
+Restart=always
+RestartSec=2s
+WatchdogSec=48s
+WatchdogSignal=SIGKILL
+NotifyAccess=main
+TimeoutStopSec=6
+UMask=0077
+PrivateDevices=yes
+ProtectSystem=strict
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+LimitCORE=0
+MemoryMax=192M
+TasksMax=30
+
+[Install]
+WantedBy=multi-user.target

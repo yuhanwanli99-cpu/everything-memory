@@ -1,0 +1,13 @@
+[Unit]
+Description=Everything read-only MCP socket for the SSH bridge
+
+[Socket]
+ListenStream=/run/everything-mcp.sock
+SocketUser=everything-link
+SocketMode=0600
+Accept=yes
+MaxConnections=3
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

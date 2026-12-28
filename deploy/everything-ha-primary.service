@@ -1,0 +1,35 @@
+[Unit]
+Description=Everything primary lease guard
+Wants=network-online.target everything-replica.service
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+WorkingDirectory=/opt/everything-ha
+ExecStart=/usr/bin/python3 -IB /opt/everything-ha/ha_host.py primary
+LoadCredentialEncrypted=ha.key:/etc/everything-ha/ha.cred
+RuntimeDirectory=everything-ha
+RuntimeDirectoryMode=0755
+Restart=always
+RestartSec=2s
+WatchdogSec=18s
+WatchdogSignal=SIGKILL
+NotifyAccess=main
+TimeoutStopSec=6
+UMask=0077
+PrivateDevices=yes
+ProtectSystem=strict
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+LimitCORE=0
+MemoryMax=192M
+TasksMax=30
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Everything × 龙魂 · 记忆如何共享</title>
+<style>
+:root{--ink:#172d28;--dim:#506660;--pine:#125f4f;--line:#dbe4de;--mint:#e1f2e8;--gold:#845218;--sand:#fff0d9}
+*{box-sizing:border-box}
+body{margin:0;background:#f4f6f1;color:var(--ink);font:15px/1.65 system-ui,"Microsoft YaHei UI",sans-serif}
+main{max-width:1030px;margin:auto;padding:34px 32px 22px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;border-radius:10px;padding:10px 15px}
+button:focus-visible{outline:3px solid #b4792b;outline-offset:3px}
+button:hover{filter:brightness(.93)}
+svg{height:22px;width:22px;flex:none;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+h1,h2,p{margin:0}
+header,.brand,.tools,.mode,.label,.action,footer,.record,.badge,.footlinks{display:flex;align-items:center;gap:10px}
+header,.tools,.record,.action,footer{justify-content:space-between}
+.brand{font-size:18px;letter-spacing:-.25px;font-weight:700}
+.brand svg{color:var(--pine);height:30px;width:30px}
+.brand span{font-weight:400;color:#738980}
+.offline{font-size:13px;color:var(--pine);font-weight:600}
+.offline:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:8px;background:#4d9275}
+h1{font-size:clamp(27px,4vw,40px);letter-spacing:-1px;line-height:1.3;margin:30px 0 10px}
+.lead{color:var(--dim);font-size:15px}
+.tools{margin:25px 0 17px;gap:8px}
+.mode{background:#e6ebe5;border-radius:13px;padding:4px;gap:2px}
+.mode button{font-size:14px;color:var(--dim);font-weight:600;padding:8px 17px}
+.mode [aria-pressed=true]{color:var(--pine);background:#fff;box-shadow:0 2px 5px #1e412614}
+#reset{font-size:14px;color:var(--dim);display:flex;align-items:center;gap:6px}
+#reset svg{width:17px;height:17px}
+.stage{border:1px solid var(--line);border-radius:22px;background:#fff;box-shadow:0 12px 30px #14362906}
+.sides{display:grid;grid-template-columns:1fr 1fr;position:relative}
+article{min-width:0;padding:28px 34px 24px}
+article+article{border-left:1px dashed #cedbd3}
+.flow{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);display:grid;place-items:center;background:white;border:1px solid var(--line);border-radius:50%;color:var(--pine);width:40px;height:40px}
+.label{font-size:18px;font-weight:700;margin-bottom:15px}
+.label svg{color:var(--pine)}
+.box{border-radius:14px;padding:17px 18px;background:#f5f7f4;min-height:151px}
+#right .box{background:#eff7f3}
+.record{font-size:13px;color:var(--dim);flex-wrap:wrap;gap:5px}
+.badge{background:var(--mint);color:var(--pine);font-size:12px;font-weight:650;border-radius:7px;padding:3px 9px;white-space:nowrap}
+.warm{background:var(--sand);color:var(--gold)}
+h2{font-size:18px;margin:12px 0 3px;line-height:1.5}
+.caption{font-size:13px;color:var(--dim);margin-top:11px}
+.action{background:#f9faf7;padding:20px 32px;border-top:1px solid var(--line);border-radius:0 0 22px 22px;gap:25px}
+#step{color:var(--pine);font-size:13px;font-weight:700;display:block}
+#guide{margin-top:4px}
+#next{background:var(--pine);color:white;min-height:48px;flex:none;display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600;padding-inline:22px}
+#next svg{height:18px;width:18px}
+.rules{display:grid;grid-template-columns:1fr 1fr;gap:25px;margin:23px 4px}
+.rules p{font-size:14px;color:var(--dim)}
+.rules strong{display:block;font-size:15px;margin-bottom:4px;color:var(--ink)}
+footer{border-top:1px solid var(--line);padding-top:16px;font-size:13px;color:var(--dim);gap:20px;flex-wrap:wrap}
+.footlinks{gap:14px}
+a{color:var(--pine);text-underline-offset:4px}
+@media(max-width:740px){
+ main{padding:22px 16px}header,.action{align-items:flex-start;flex-direction:column;gap:9px}
+ h1{margin-top:21px}.lead{font-size:14px}.tools{margin:18px 0 14px}
+ .mode button,#reset{font-size:13px;padding:9px 8px}#reset{gap:4px;padding-inline:2px}
+ .sides,.rules{grid-template-columns:1fr}
+ article{padding:17px 18px 22px}article+article{border-left:0;border-top:1px dashed var(--line)}
+ .label{font-size:16px;margin-bottom:8px}.flow{top:var(--split,50%);left:auto;right:15px;transform:translateY(-50%) rotate(90deg);width:32px;height:32px}
+ .box{min-height:auto;padding:13px 15px}.caption{margin-top:8px}h2{font-size:16px;margin-top:8px}.action{padding:16px 18px;gap:14px}
+ #next{width:100%;padding-inline:8px}.rules{gap:14px}footer{gap:12px}
+}
+@media(max-width:355px){#reset svg{display:none}.mode button{padding-inline:5px}}
+</style>
+</head>
+<body>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0">
+ <symbol id="book" viewBox="0 0 24 24"><path d="M5 3h12a2 2 0 0 1 2 2v16H6a3 3 0 0 1-3-3V6a3 3 0 0 1 2-3Zm-2 15a3 3 0 0 1 3-3h13M8 8h7M8 11h4"/></symbol>
+ <symbol id="chat" viewBox="0 0 24 24"><path d="M6 4h12a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-7l-6 4v-4a3 3 0 0 1-2-3V7a3 3 0 0 1 3-3Z M8 10h8M8 13h4"/></symbol>
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+</svg>
+<main>
+ <header>
+  <div class="brand"><svg viewBox="0 0 30 30" aria-hidden="true"><path d="M3 9 15 3l12 6-12 6ZM3 15l12 6 12-6M3 21l12 6 12-6"/></svg>Everything <span>×</span> 龙魂</div>
+  <div class="offline">交互图解 · 合成数据 · 不连接 QQ</div>
+ </header>
+ <h1>哪条记忆能用在群聊里？</h1>
+ <p class="lead">用读书会的例子走一遍。所有操作只影响当前页面，关闭后清空。</p>
+ <div class="tools">
+  <div class="mode" role="group" aria-label="演示方向">
+   <button id="toGroup" aria-pressed="true">笔记进群聊</button>
+   <button id="toLibrary" aria-pressed="false">事实入个人库</button>
+  </div>
+  <button id="reset"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v6h6M3 11a9 9 0 1 1 2 7"/></svg>重来</button>
+ </div>
+ <section class="stage" aria-label="共享流程">
+  <div class="sides" id="sides">
+   <article id="left"></article><article id="right"></article>
+   <div class="flow" aria-hidden="true"><svg><use href="#arrow"/></svg></div>
+  </div>
+  <div class="action">
+   <div aria-live="polite" aria-atomic="true"><span id="step"></span><p id="guide"></p></div>
+   <button id="next"><span id="cta"></span><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+  </div>
+ </section>
+ <aside class="rules">
+  <div><strong id="rule1"></strong><p id="explain1"></p></div>
+  <div><strong id="rule2"></strong><p id="explain2"></p></div>
+ </aside>
+ <footer>
+  <span>离线示例不会保存数据、调用模型或发送消息。</span>
+  <nav class="footlinks" aria-label="随附的本地文件"><a href="./README.md">阅读接入说明</a></nav>
+ </footer>
+</main>
+<script>
+"use strict";
+const get = id => document.getElementById(id);
+const group = [
+  ["指定一条笔记","这里只准备了编号 18 的笔记。到龙魂选择群和发言人，核对原文后授权。","授权给小林的会话",
+    "待批准","周末读书会 · 小林","龙魂尚未获准使用这条笔记。"],
+  ["限制使用范围","仅绑定到本账号、自动回复库、周末读书会和小林。其他发言人不能触发这条授权。","模拟小林真实 @",
+    "已绑定 v1","小林的提问","@龙魂 这周读书会在哪里集合？"],
+  ["引用相关内容","这次提问命中了集合地点。群里所有人都可能看到回复，所以只应绑定能公开的内容。","更正原笔记为 v2",
+    "命中 #18 · v1","龙魂的群回复","周六上午九点，在图书馆北门见。"],
+  ["旧版失效","小林再次 @ 时，版本核对未通过。新版内容还没有得到许可，龙魂会跳过这条笔记。","重新批准 v2",
+    "旧绑定失效","再次提问 · 未引用","原来的 v1 已更正，不能再拿它回答。"],
+  ["重新批准","新版本仍只给同一个群的同一位发言人使用。","再次模拟真实 @",
+    "已绑定 v2","小林的提问","@龙魂 读书会现在改在哪里集合？"],
+  ["新版本生效","这次只引用了重新批准的新版本。也可以反过来，把龙魂里已批准的事实存到个人库。","看事实如何入库",
+    "命中 #18 · v2","龙魂的群回复","周六上午九点，改在图书馆南门见。"]
+];
+const library = [
+  ["挑选已批准的事实","在龙魂的「记忆与黑话」里选择一条获准分享的事实。不会导出整段群聊、候选或黑话。","预览导出内容",
+    "尚未存入","个人记忆库","当前没有这条群友笔记。"],
+  ["核对记录归属","确认你有权保存这条资料。存入后，网页、可访问个人库的 QQ 私聊和 MCP 都能检索。","确认为他人笔记",
+    "预览 · 他人笔记","群友资料 · 饮品偏好","小林偏好无糖乌龙茶。"],
+  ["存入个人库","Everything 已建立一条独立笔记。试试把同一条已批准事实再存一次。","重复导出同一条",
+    "已存入 · 共 1 条","他人笔记 #71 · v1","群友资料 · 饮品偏好　小林偏好无糖乌龙茶。"],
+  ["重复记录已去重","同一会话的同一条事实返回原编号，记录数仍是 1。内容变更时请在 Everything 更正。","回到笔记进群聊",
+    "重复 · 仍为 1 条","他人笔记 #71 · v1","群友资料 · 饮品偏好　小林偏好无糖乌龙茶。"]
+];
+let exporting = false, index = 0;
+function node(tag, style, text) {
+  const item = document.createElement(tag);
+  item.className = style;
+  if (text !== undefined) item.textContent = text;
+  return item;
+}
+function panel(id, book, meta, badge, title, text, caption, warm=false) {
+  const label = node("div","label"), icon = document.createElementNS("http://www.w3.org/2000/svg","svg");
+  const use = document.createElementNS(icon.namespaceURI,"use");
+  use.setAttribute("href",book ? "#book" : "#chat");
+  icon.setAttribute("aria-hidden","true");
+  icon.append(use);
+  label.append(icon,book ? "Everything · 个人库" : "龙魂 · 群聊");
+  const card = node("div","box"), row = node("div","record");
+  row.append(node("span","",meta),node("span",warm ? "badge warm" : "badge",badge));
+  card.append(row,node("h2","",title),node("p","",text));
+  get(id).replaceChildren(label,card,node("p","caption",caption));
+}
+function render() {
+  const steps = exporting ? library : group;
+  const [name,guide,cta,status,title,text] = steps[index];
+  get("toGroup").setAttribute("aria-pressed", String(!exporting));
+  get("toLibrary").setAttribute("aria-pressed", String(exporting));
+  get("step").textContent = (index + 1) + " / " + steps.length + "　" + name;
+  get("guide").textContent = guide;
+  get("cta").textContent = cta;
+  if (!exporting) {
+    const changed = index >= 3;
+    panel("left",true,"本人 · 笔记","龙魂共享","集合地点 #18 · " + (changed ? "v2" : "v1"),
+      "周六上午九点，在图书馆" + (changed ? "南" : "北") + "门集合。","仅按编号核对已指定的笔记，个人库其余内容不开放。");
+    panel("right",false,"自动回复库",status,title,text,"授权范围　周末读书会 / 小林",index===0 || index===3);
+    get("rule1").textContent = "如何准备笔记";
+    get("explain1").textContent = "选本人笔记，来源填「龙魂共享」，最多 600 个 UTF-16 单元。每个会话最多绑定 3 条。更正或删除后，旧版自动失效。";
+    get("rule2").textContent = "怎样触发引用";
+    get("explain2").textContent = "开启本机记忆，自动回复另勾独立记忆。需真实 @、纯文字、内容相关，且本轮没有可用工具，包括联网和表情。";
+  } else {
+    panel("left",false,"周末读书会 · 小林","已批准事实","饮品偏好","小林偏好无糖乌龙茶。","仅导出选中的事实，不同步聊天记录。");
+    panel("right",true,"群友资料",status,title,text,"说话人标为「他人」，保留与本人记忆的区别。",index<2);
+    get("rule1").textContent = "谁能看到";
+    get("explain1").textContent = "个人库的网页、QQ 私聊和 MCP 能检索导出的资料。存入个人库不会赋予群成员查看个人库的权限。";
+    get("rule2").textContent = "两端独立保留";
+    get("explain2").textContent = "再次导出同一事实不会覆盖已更正的版本。要删除两端的记录，需要分别操作。";
+  }
+  get("sides").style.setProperty("--split", get("left").offsetHeight + "px");
+}
+function start(direction) {exporting = direction; index = 0; render();}
+get("reset").onclick = () => start(exporting);
+get("toGroup").onclick = () => start(false);
+get("toLibrary").onclick = () => start(true);
+get("next").onclick = () => {
+  if (index + 1 >= (exporting ? library : group).length) return start(!exporting);
+  index++;
+  render();
+};
+new ResizeObserver(() => get("sides").style.setProperty("--split", get("left").offsetHeight + "px")).observe(get("left"));
+render();
+</script>
+</body>
+</html>

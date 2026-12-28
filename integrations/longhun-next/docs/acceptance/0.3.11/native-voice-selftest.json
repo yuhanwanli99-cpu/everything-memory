@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "version": "0.3.11",
+  "capability": "qq_native_voice_text",
+  "scope": "single_qq_native_voice_selftest",
+  "buildDigest": "88457c67be662ea79b4e6d46d8bf1a3816b656890476902ae9406300c3ac74a6",
+  "auditSnapshot": {
+    "sha256": "df8b87138bd98624349031cee929ee0c04c1af3f67bf7e2f5dd38bfb782feb12",
+    "bytes": 3639,
+    "through": "2026-12-14T16:44:29.283+08:00"
+  },
+  "verifier": "scripts/verify-auto-run.mjs",
+  "nativeVoiceVerified": true,
+  "errors": 0,
+  "anomalies": 0,
+  "manualExtensions": 5,
+  "appliedExtensions": 5,
+  "automaticConversionSubmissions": 1,
+  "callbackCode": 0,
+  "expectedTrialTranscriptMatched": true,
+  "callbackLatencyMs": 574,
+  "cacheWaitToPassMs": 1014,
+  "modelRequests": 0,
+  "automaticChatSubmissions": 0,
+  "liveModelReplyVerified": false,
+  "recipientVerified": false
+}

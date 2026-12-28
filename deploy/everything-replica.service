@@ -1,0 +1,39 @@
+[Unit]
+Description=Everything SQLite live replication
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=everything
+Group=everything
+ExecStart=/usr/bin/python3 -IB /opt/everything-ha/ha_sender.py
+LoadCredentialEncrypted=ha.key:/etc/everything-ha/ha.cred
+StateDirectory=everything-replica
+StateDirectoryMode=0700
+RuntimeDirectory=everything-replica
+RuntimeDirectoryMode=0755
+Restart=on-failure
+RestartSec=2s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/everything
+ReadOnlyPaths=/var/lib/everything/personal.sqlite3
+InaccessiblePaths=-/etc/everything -/etc/everything-backup
+ProtectHome=yes
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+CPUQuota=75%
+MemoryMax=512M
+TasksMax=15
+LimitCORE=0
+TimeoutStopSec=5s
+
+[Install]
+WantedBy=multi-user.target
