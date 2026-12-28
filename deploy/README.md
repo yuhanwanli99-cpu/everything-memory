@@ -4,7 +4,7 @@
 
 ## 日常使用
 
-- 手机直接给 QQ 官方机器人发文字私聊。机器人仅被动回复官方单聊事件。QQ 放行的账号共用长期记忆和 Go 额度，各自的近期对话独立。网页可查看 QQ 会话。
+- QQ 官方机器人处理单聊文字消息。用户需在[跨端身份](http://127.0.0.1:18428/#companion)验证本人会话后才能读写个人记忆。未确认的访客只能进行单轮对话，仍会消耗 OpenCode Go 额度。服务器 QQ 小号的[好友私聊授权](../integrations/server-qq/README.md)独立管理。
 - 在这台 Windows 电脑运行 [Personal.cmd](../Personal.cmd)，打开[个人库](http://127.0.0.1:18428/)。[QQ.cmd](../QQ.cmd) 打开[状态面板](http://127.0.0.1:18428/#qq)。隧道自行重连，网络恢复后可刷新。关机或 [Stop.cmd](../Stop.cmd) 不会关闭服务器上的 QQ。
 - [MCP 页面](http://127.0.0.1:18428/#mcp) 提供多种只读配置。项目级 `.codex/config.toml` 调用 `deploy/ha_client.py`，新连接自动探测提供服务的节点。已运行的 Agent 如缓存旧配置，需要重载 MCP。
 - 账号已配置的 SSH 别名为 `everything-web` 和 `everything-mcp`。二者分别使用独立设备密钥。其他设备需要单独授权，配置文件本身没有访问能力。不要向 Agent 提供管理员密钥。
