@@ -1,5 +1,7 @@
 # 龙魂bot Next
 
+插件原创代码采用 [AGPL-3.0-or-later](../../LICENSE)。[Pi](vendor/pi/LICENSE.txt) 使用 MIT 许可，[QQ Bridge 角色卡和头像](vendor/qq-bridge/LICENSE) 使用 PolyForm Noncommercial 1.0.0 许可。
+
 龙魂bot 的独立重建版。LiteLoaderQQNT 插件标识为 `longhun_next`，与现有的 `gpt_reply` 不同。可以手动导入同账号的三项聊天连接配置；不会迁移旧记忆、聊天记录、搜索密钥或验收报告。
 
 ## 当前状态

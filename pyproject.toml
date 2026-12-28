@@ -2,6 +2,8 @@
 name = "everything-memory"
 version = "0.4.0"
 description = "Single-user, local Chinese memory and evidence retrieval over MCP"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "BGE-LICENSE.txt", "integrations/longhun-next/vendor/pi/LICENSE.txt", "integrations/longhun-next/vendor/qq-bridge/LICENSE"]
 requires-python = ">=3.12,<3.14"
 dependencies = [
     "cryptography>=44,<52",

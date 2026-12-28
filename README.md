@@ -1,5 +1,7 @@
 # Everything Memory 0.4
 
+[AGPL-3.0-or-later](./LICENSE) · [第三方许可](#许可证)
+
 一个面向单人的中文记忆与证据检索系统。网页、QQ 私聊和 MCP 客户端可共享长期记忆。记录支持原话回查、版本更正和反馈。群友摘录、群聊归纳与个人笔记分开管理。
 
 ## 从源码试用
@@ -29,9 +31,9 @@ uv run --frozen python run.py --no-chat --no-vector --open
 | QQ 适配 | [服务器小号](integrations/server-qq/) · [官方机器人](everything/qq_live.py) · [可选桌面插件](integrations/README.md) |
 | 部署与恢复 | [运行手册](deploy/README.md) · [双机](deploy/HA.md) · [快照](deploy/BACKUP.md) · [恢复演练](deploy/RECOVERY.md) |
 
-**协作版说明**　仓库只包含源码、合成样例、测试和配套文档。个人库、凭据、安装包、模型和真实部署配置均需单独准备。文档中的已部署状态仅是运行示例。新克隆默认使用本机模式。部署脚本中的主备地址 `192.0.2.71`、`198.51.100.72` 和桌面插件测试群 `9900009901` 均为示例值。不要直接用于实际收发或接管。请将真实配置保存在仓库外。
+**仓库范围**　仓库包含源码、合成样例、测试、配套文档和标注了来源的第三方组件与素材。个人库、凭据、安装包、模型和真实部署配置均需单独准备。文档中的已部署状态仅是运行示例。新克隆默认使用本机模式。部署脚本中的主备地址 `192.0.2.71`、`198.51.100.72` 和桌面插件测试群 `9900009901` 均为示例值。不要直接用于实际收发或接管。请将真实配置保存在仓库外。
 
-本机管理页按单用户设计，只应供受信任的用户访问。聊天数据库为明文。旧快照可能保留后续删除的记录。请在获准的群里使用收件功能。第三方组件的许可随源码保留，参见 [BGE](BGE-LICENSE.txt)、[Pi](integrations/longhun-next/vendor/pi/LICENSE.txt) 和 [QQ Bridge](integrations/longhun-next/vendor/qq-bridge/LICENSE)。
+本机管理页按单用户设计，只应供受信任的用户访问。聊天数据库为明文。旧快照可能保留后续删除的记录。请在获准的群里使用收件功能。
 
 ## 服务器部署示例
 
@@ -280,3 +282,17 @@ uv sync --frozen --python 3.12
 还可在两个终端依次启动 `python run.py --db .work/check.sqlite3 --port 18429` 和 `python examples/chat_to_mcp.py --db .work/check.sqlite3 --use-go`。会用 Go 订阅额度发送两条合成消息，验证真实聊天、后台摘要、只读 MCP、跨会话回忆及删除。只使用独立空白库，命令均需使用项目的虚拟环境。
 
 网页 QQ 界面可用 `node --test tests/test_qq_ui.cjs` 做离线验证。参见 [后续验收场景](./个人AI验收场景.json)。这些场景描述设计目标，部分功能仍待实现。
+
+## 许可证
+
+除另有标注的部分外，Everything Memory 的原创源代码和文档采用 [GNU Affero General Public License](./LICENSE) 第 3 版或任何后续版本（`AGPL-3.0-or-later`）。用户可自行选择适用的版本。
+
+第三方组件和素材保留各自的许可证。分发包含这些内容的副本时，请一并保留相应的许可和版权声明。
+
+| 组件或素材 | 适用范围 | 许可证 |
+| --- | --- | --- |
+| BGE-small-zh-v1.5 | 可选的检索模型，权重需单独下载 | [MIT](./BGE-LICENSE.txt) |
+| Pi | 桌面插件中的 `vendor/pi/` | [MIT](./integrations/longhun-next/vendor/pi/LICENSE.txt) |
+| QQ Bridge | 桌面插件中的 `vendor/qq-bridge/` 角色卡和头像 | [PolyForm Noncommercial 1.0.0](./integrations/longhun-next/vendor/qq-bridge/LICENSE) |
+
+QQ Bridge 素材受非商业许可约束。若用于商业项目，请先核对上游授权范围，或使用已获相应授权的替代素材。
