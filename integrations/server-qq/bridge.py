@@ -162,15 +162,17 @@ def _unique(pairs):
     return doc
 
 
-def _signed(data, key, *, history=False):
+def _signed(data, key, *, history=False, delivery=False):
     """A bounded request to the fixed private Unix socket. No QQ routing information."""
     stamp = str(int(time.time()))
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
     signature = hmac.digest(key, stamp.encode() + b"\n" + payload, "sha256").hex()
-    with closing(_Everything("127.0.0.1", 18428, timeout=18 if history else 104)) as conn:
+    resource = "history" if history else "delivery" if delivery else "chat"
+    timeout = 18 if history else 3 if delivery else 104
+    with closing(_Everything("127.0.0.1", 18428, timeout=timeout)) as conn:
         conn.request(
             "POST",
-            "/api/secondary/history" if history else "/api/secondary/chat",
+            "/api/secondary/" + resource,
             payload,
             {
                 "Content-Type": "application/json",
@@ -188,7 +190,21 @@ def _signed(data, key, *, history=False):
         raw = response.read(limit + 1)
         if len(raw) > limit:
             return ""
-        return json.loads(raw, object_pairs_hook=_unique)
+        result = json.loads(raw, object_pairs_hook=_unique)
+        if history or delivery:
+            return result
+        ticket = response.getheader("X-Eqq-Delivery")
+    # Older services and guest replies have no ticket. An owner answer from
+    # an upgraded service requires a fresh check before handing it to QQNT.
+    if ticket is not None:
+        if data.get("mode") != "candidate" or not re.fullmatch("[0-9a-f]{64}", ticket):
+            return ""
+        check = {name: data[name] for name in ("account", "peer", "event_id")}
+        check["delivery"] = ticket
+        verdict = _signed(check, key, delivery=True)
+        if not isinstance(verdict, dict) or verdict.get("current") is not True:
+            return ""
+    return result
 
 
 def _page(data, key):

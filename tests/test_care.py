@@ -261,8 +261,8 @@ def test_web_and_mcp_use_verified_graph(demo, tmp_path):
         )
         question = "我妹妹的同事是谁？"
         assert "小晴" in web.post("/api/ask", json={"query": question}).json()["answer"]
-        care_id = ok("care/add", record_id=r["id"], days=0)["id"]
-        ok("care/update", id=care_id, action="snooze", days=4)
+        item = ok("care/add", record_id=r["id"], days=0)
+        ok("care/update", id=item["id"], revision=item["revision"], action="snooze", days=4)
         cp = tmp_path / "restored.sqlite3"
         snapshot(m.path, cp)
         restored = Memory(cp)
@@ -278,6 +278,70 @@ def test_web_and_mcp_use_verified_graph(demo, tmp_path):
         assert post("care/setting", enabled="yes").status_code == 422
         assert post("identity/consume", code="bad").status_code == 404
         assert web.get("/api/companion", headers={"Origin": "https://example.org"}).status_code == 403
+
+
+@pytest.mark.parametrize("close", ["dismiss", "done"])
+def test_only_explicit_current_reopen_can_reactivate_closed_care(demo, close):
+    memory, clock, _ = demo
+    entry = care.add(memory, memory.capture("准备读书会")["id"], 0)
+    with TestClient(create_app(memory), base_url="http://127.0.0.1") as web:
+
+        def update(action, **fields):
+            return web.post(
+                "/api/companion/care/update", json={"id": entry["id"], "action": action, **fields}
+            )
+
+        for fields in ({}, {"revision": None}):
+            assert update("snooze", **fields).status_code == 409
+        for invalid in (True, "1", 0, -1, 2**63):
+            assert update("snooze", revision=invalid).status_code == 422
+        current = update("snooze", revision=entry["revision"], days=1).json()["item"]
+        assert current["revision"] > entry["revision"]
+        assert update(close, revision=entry["revision"]).status_code == 409
+        closed = update(close, revision=current["revision"]).json()["item"]
+        assert update("snooze", revision=current["revision"]).status_code == 409
+        assert update("snooze", revision=closed["revision"]).status_code == 409
+        assert update("reopen", revision=current["revision"]).status_code == 409
+        with pytest.raises(ValueError, match="已变化"):
+            care.update(memory, entry["id"], "snooze")
+        clock[0] += 2 * care.DAY
+        assert care.snapshot(memory)["items"] == [closed]
+        assert not care.offer(memory, "你好", None, False, (0, None))
+        assert update("reopen", revision=closed["revision"]).json()["item"]["state"] == "pending"
+        assert care.offer(memory, "你好", None, False, (0, None))["id"] == entry["id"]
+
+
+def test_care_pages_include_every_item_and_clamp_after_completing_the_last_row(demo):
+    memory, _, _ = demo
+    records = [care.add(memory, memory.capture(f"读书会第{i}场")["id"], 0) for i in range(252)]
+    care.update(memory, records[0]["id"], "done")
+    with TestClient(create_app(memory), base_url="http://127.0.0.1") as web:
+
+        def page(view, offset=0, limit=100):
+            params = {"care_view": view, "care_offset": offset, "care_limit": limit}
+            return web.get("/api/companion", params=params).raise_for_status().json()["care"]
+
+        assert len(web.get("/api/companion").json()["care"]["items"]) == len(records)
+        assert web.get("/api/status").json()["care_due"] == 251
+        live = [page("live", n) for n in (0, 100, 200)]
+        assert all(p["counts"] == {"live": 251, "closed": 1} for p in live)
+        assert [item for p in live for item in p["items"]] == records[1:]
+        hidden = page("closed")["items"][0]
+        assert hidden["id"] == records[0]["id"]
+        assert page("live", 250, 25)["items"] == [records[-1]]
+        care.update(memory, records[-1]["id"], "dismiss")
+        last_page = page("live", 250, 25)
+        assert last_page["offset"] == 225 and last_page["items"] == records[-26:-1]
+        assert page("closed", 1, 1)["items"] == [hidden]
+        assert page("closed")["counts"] == {"live": 250, "closed": 2}
+        for query in (
+            "care_view=bad",
+            "care_limit=0",
+            "care_limit=101",
+            "care_offset=-1",
+            "care_offset=a",
+        ):
+            assert web.get("/api/companion?" + query).status_code == 400
 
 
 def test_unverified_private_chat_cannot_take_web_offer_or_pause_globally(demo):

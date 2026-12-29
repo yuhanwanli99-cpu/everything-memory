@@ -81,6 +81,30 @@ def _group_rows(db, names):
     return counts
 
 
+def _check_secondary_routes(db, names):
+    # A missing dispatch makes both chat_channels and its parent thread look
+    # like web data. Check the reserved namespace against the raw tables first.
+    if "secondary_dispatch" not in names:
+        if db.execute(
+            "SELECT 1 FROM chat_turns WHERE request_id GLOB 'secondary-v1:*' LIMIT 1"
+        ).fetchone():
+            raise SnapshotError("secondary_route_check")
+        return  # Pre-bridge database.
+    # Earlier releases allowed web continuations. Only bridge turns must
+    # retain a nonempty owner scope, identical throughout their thread.
+    if db.execute(
+        """SELECT 1 FROM chat_turns t
+           LEFT JOIN secondary_dispatch d ON d.request_id=t.request_id
+           LEFT JOIN qq_chat_sessions q ON q.thread_id=t.thread_id
+           WHERE t.request_id GLOB 'secondary-v1:*'
+           GROUP BY t.thread_id
+           HAVING count(DISTINCT d.scope)<>1 OR count(q.peer)>0
+              OR max(d.guest IS NOT 0 OR typeof(d.scope)<>'blob' OR length(d.scope)=0)
+           LIMIT 1"""
+    ).fetchone():
+        raise SnapshotError("secondary_route_check")
+
+
 def _inspect(db):
     if db.execute("PRAGMA integrity_check").fetchone() != ("ok",):
         raise SnapshotError("integrity_check")
@@ -100,6 +124,7 @@ def _inspect(db):
            WHERE t.thread_id<>q.thread_id LIMIT 1"""
     ).fetchone():
         raise SnapshotError("qq_session_check")
+    _check_secondary_routes(db, names)
     # Check each queue invariant directly, including a partially cleared lease.
     if db.execute(
         """SELECT 1 FROM chat_turns WHERE (summary_status='done')<>(memory_id IS NOT NULL)

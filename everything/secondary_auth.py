@@ -5,6 +5,7 @@ import json
 import re
 import secrets
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from threading import Lock
 
@@ -12,8 +13,17 @@ from . import group_policy, ha_guard, secondary
 from .memory import _now
 
 _CONFIG = Path("/etc/everything-secondary/app.json")
-_LOCK = Lock()
+_CANDIDATES = Lock()
 _FIELDS = {"mode", "text", "account", "peer", "event_id"}
+_ROUTE = ("account", "peer", "event_id")
+
+
+@dataclass(frozen=True)
+class _OwnerReply:
+    """Never serialize an unchecked owner response, even during a rolling upgrade."""
+
+    text: str
+    delivery: str
 
 
 def schema(db):
@@ -56,8 +66,8 @@ def authorized(headers, payload):
     )
 
 
-def _config_id():
-    key, _, tail = _config()
+def _config_id(config=None):
+    key, _, tail = config or _config()
     return hmac.digest(key, ("config:" + tail).encode(), "sha256") if key else None
 
 
@@ -86,7 +96,7 @@ def status(memory):
 def change(memory, body):
     if not isinstance(body, dict) or body.get("confirm") is not True or not _config()[0]:
         raise ValueError("小号未配置或未确认。")
-    with _LOCK, memory._db(write=True) as db:
+    with memory._db(write=True) as db:
         if body.keys() == {"action", "candidate", "confirm"} and body["action"] == "approve":
             if (
                 not isinstance(body["candidate"], str)
@@ -98,12 +108,77 @@ def change(memory, body):
                 raise ValueError("待确认账号已变化，请刷新后核对。")
         elif body == {"action": "revoke", "confirm": True}:
             db.execute("DELETE FROM secondary_owner")
+            # Invalidate the owner's active reservation before an outstanding
+            # model call can append. Never wait for the provider to revoke access.
+            db.execute(
+                "UPDATE secondary_dispatch SET expires=NULL WHERE guest=0 AND expires IS NOT NULL"
+            )
         else:
             raise ValueError("确认方式有误。")
     return status(memory)
 
 
+def _binding(key, body):
+    return hmac.digest(key, ("owner:" + body["account"] + body["peer"]).encode(), "sha256")
+
+
+def _ticket(key, candidate, request):
+    # A fresh candidate is assigned on every new approval cycle, even for
+    # the same peer. The bridge only sees an opaque, single-event projection.
+    message = ("delivery:" + candidate + ":" + request).encode("ascii")
+    return hmac.digest(key, message, "sha256").hex()
+
+
+def current(memory, body):
+    """Read-only check immediately before handoff. No text, new model call or replay."""
+    from .conversations import _CURRENT
+
+    if (
+        not isinstance(body, dict)
+        or body.keys() != {*_ROUTE, "delivery"}
+        or not all(
+            isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) for value in body.values()
+        )
+    ):
+        raise ValueError("小号投递凭据无效。")
+    config = _config()
+    key = config[0]
+    if not key or not ha_guard.permitted(2):
+        return False
+    request = secondary.request_key(body["account"], body["event_id"])
+    with memory._db() as db:
+        row = db.execute(
+            f"""SELECT o.candidate FROM secondary_owner o, secondary_dispatch d
+                JOIN chat_turns t USING(request_id)
+                WHERE o.id=1 AND o.approved=1 AND o.binding=? AND o.config_id=?
+                AND d.request_id=? AND d.guest=0 AND d.expires IS NULL AND d.received>=?
+                AND {_CURRENT}""",
+            (_binding(key, body), _config_id(config), request, time.time() - 120),
+        ).fetchone()
+    return bool(row and hmac.compare_digest(_ticket(key, row[0], request), body["delivery"]))
+
+
+def finish(memory, body, result, synced=True):
+    """Run after the replica wait, with the authorization that actually generated the answer."""
+    if isinstance(result, _OwnerReply):
+        check = {field: body[field] for field in _ROUTE}
+        if not current(memory, {**check, "delivery": result.delivery}):
+            return {"reply": ""}, None
+        notice = "" if synced else "【本条异地同步暂未确认】\n"
+        return {"reply": secondary.clip(notice + result.text)}, result.delivery
+    if body["mode"] == "group" and result["reply"]:
+        with memory._db() as db:
+            if not group_policy.longhun_group_enabled(db, body["account"], body["peer"]):
+                return {"reply": ""}, None
+    return result, None
+
+
 def dispatch(chat, body):
+    """Synchronous entry point for callers without a separate replication wait."""
+    return finish(chat.memory, body, prepare(chat, body))[0]
+
+
+def prepare(chat, body):
     """Only called after request signature and lease checks. Never trust a supplied owner mode."""
     if (
         not isinstance(body, dict)
@@ -115,35 +190,38 @@ def dispatch(chat, body):
     if body["mode"] == "candidate":
         guest = {**body, "mode": "friend"}
         secondary._validate(guest)
-        key = _config()[0]
-        if not key:
-            raise ValueError("小号未配置。")
-        binding = hmac.digest(key, ("owner:" + body["account"] + body["peer"]).encode(), "sha256")
-        with _LOCK:
+        # Preserve ordering between messages, independently of UI revocation.
+        with _CANDIDATES:
+            config = _config()
+            key = config[0]
+            if not key:
+                raise ValueError("小号未配置。")
+            binding = _binding(key, body)
             with chat.memory._db(write=True) as db:
                 request = secondary.request_key(body["account"], body["event_id"])
                 if db.execute(
                     "SELECT 1 FROM secondary_dispatch WHERE request_id=?", (request,)
                 ).fetchone():
                     return {"reply": ""}
-                config_id = _config_id()
+                config_id = _config_id(config)
                 db.execute("DELETE FROM secondary_owner WHERE config_id<>?", (config_id,))
                 db.execute(
                     "INSERT OR IGNORE INTO secondary_owner VALUES(1,?,?,?,0,?)",
                     (binding, secrets.token_hex(16), _now(), config_id),
                 )
-                row = db.execute("SELECT binding,approved FROM secondary_owner WHERE id=1").fetchone()
+                row = db.execute(
+                    "SELECT binding,approved,candidate FROM secondary_owner WHERE id=1"
+                ).fetchone()
             if row["approved"] and hmac.compare_digest(row["binding"], binding):
-                return secondary.reply(chat, {**body, "mode": "owner"})
+                candidate = row["candidate"]
+                result = secondary.reply(chat, {**body, "mode": "owner"}, candidate=candidate)
+                if result["reply"]:
+                    return _OwnerReply(result["reply"], _ticket(key, candidate, request))
+                return result
             return secondary.reply(chat, guest)
     if body["mode"] == "group":
         secondary._validate(body)
         with chat.memory._db() as db:
             if not group_policy.longhun_group_enabled(db, body["account"], body["peer"]):
                 return {"reply": ""}
-        result = secondary.reply(chat, body)
-        with chat.memory._db() as db:
-            if not group_policy.longhun_group_enabled(db, body["account"], body["peer"]):
-                return {"reply": ""}
-        return result
     return secondary.reply(chat, body)

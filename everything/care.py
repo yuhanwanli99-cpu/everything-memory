@@ -272,6 +272,7 @@ def _view(row):
     text = row["quote"] if row["quote"] and row["version"] == 1 else row["text"]
     return {
         "id": row["id"],
+        "revision": row["rev"],
         "source_id": row["source_id"],
         "subject": row["subject"],
         "source": text[:180],
@@ -285,19 +286,46 @@ def _view(row):
     }
 
 
-def snapshot(memory):
+def snapshot(memory, *, view=None, offset=0, limit=25):
+    """Read both totals and the requested page from one consistent snapshot.
+
+    Existing readers without a view get the complete, untruncated list.
+    """
+    if view not in (None, "live", "closed"):
+        raise ValueError("关怀分组无效。")
+    _number(offset, "偏移量", minimum=0)
+    _number(limit, "条数", maximum=100)
     with memory._db() as db:
         config = _settings(db)
         gen, owner = identity.snapshot(db)
-        rows = db.execute(
-            _ROWS
-            + """ORDER BY CASE i.state WHEN 'pending' THEN 0 WHEN 'snoozed' THEN 0
-            WHEN 'asked' THEN 1 ELSE 2 END, CASE WHEN i.state IN ('pending','snoozed') THEN i.due_at
-            ELSE -i.id END, i.id DESC LIMIT 250"""
-        )
+        total, closed = db.execute(
+            "SELECT count(*),count(*) FILTER (WHERE state IN ('done','dismissed')) FROM care_items"
+        ).fetchone()
+        counts = {"live": total - closed, "closed": closed}
+        if view is None:
+            rows = db.execute(
+                _ROWS
+                + """ORDER BY CASE i.state WHEN 'pending' THEN 0 WHEN 'snoozed' THEN 0
+                WHEN 'asked' THEN 1 ELSE 2 END, CASE WHEN i.state IN ('pending','snoozed') THEN i.due_at
+                ELSE -i.id END, i.id DESC"""
+            )
+        else:
+            # Completing the final row on a page may make that page disappear.
+            if offset >= counts[view]:
+                offset = max(0, (counts[view] - 1) // limit * limit)
+            order = (
+                "WHERE i.state IN ('pending','snoozed','asked') ORDER BY i.due_at,i.id"
+                if view == "live"
+                else "WHERE i.state IN ('done','dismissed') ORDER BY i.id DESC"
+            )
+            rows = db.execute(_ROWS + order + " LIMIT ? OFFSET ?", (limit, offset))
         return {
             "enabled": bool(config["enabled"]),
             "qq_push": bool(owner and config["push_for"] == gen),
+            "counts": counts,
+            "view": view,
+            "offset": offset if view else 0,
+            "limit": limit if view else None,
             "items": [_view(r) for r in rows],
         }
 
@@ -363,7 +391,7 @@ def add(memory, record_id, days, subject="", expected_version=None):
         return _view(db.execute(_ROWS + " WHERE i.id=?", (key,)).fetchone())
 
 
-def update(memory, id, action, days=1):
+def update(memory, id, action, days=1, *, expected_revision=None):
     _number(id)
     _number(days, "推迟天数", 1, 365)
     state = {"snooze": "snoozed", "done": "done", "dismiss": "dismissed", "reopen": "pending"}.get(
@@ -372,9 +400,13 @@ def update(memory, id, action, days=1):
     if not state:
         raise ValueError("关怀操作无效")
     with memory._db(write=True) as db:
-        row = db.execute("SELECT id FROM care_items WHERE id=?", (id,)).fetchone()
+        row = db.execute("SELECT state,rev FROM care_items WHERE id=?", (id,)).fetchone()
         if not row:
             raise KeyError
+        if expected_revision is not None and _number(expected_revision, "版本") != row["rev"]:
+            raise ValueError("关怀待办已变化，请刷新后重新确认。")
+        if row["state"] in ("done", "dismissed") and action != "reopen":
+            raise ValueError("关怀待办已变化。如需再次跟进，请在已结束列表中选择恢复跟进。")
         if state in ("snoozed", "pending"):
             db.execute(
                 """UPDATE care_items SET state=?,due_at=?,inbox_only=0,asked_at=NULL,turn_id=NULL,

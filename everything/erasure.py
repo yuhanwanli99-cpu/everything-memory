@@ -17,8 +17,29 @@ from contextlib import closing
 from pathlib import Path
 from uuid import uuid4
 
-_TABLES = {"record": "records", "style": "longterm_style", "topic": "group_topic"}
-_KINDS = {*_TABLES, "chat", "summary", "group"}
+HISTORICAL_CONSENT_VERSION = 1
+
+_GRAPH = {"person": "people_person", "relation": "people_relation"}
+_TABLES = {**_GRAPH, "record": "records", "style": "longterm_style", "topic": "group_topic"}
+_REVOKE = {
+    "unlink": (
+        "UPDATE OF thread_id ON qq_identity",
+        "OLD.thread_id IS NOT NULL AND OLD.thread_id IS NOT NEW.thread_id",
+    ),
+    "cancel_proof": (
+        "UPDATE OF proof ON qq_identity",
+        "OLD.proof IS NOT NULL AND OLD.proof IS NOT NEW.proof",
+    ),
+    "unpair": ("DELETE ON secondary_owner", "1"),
+    "push_off": (
+        "UPDATE OF push_for ON care_settings",
+        "OLD.push_for IS NOT NULL AND NEW.push_for IS NULL",
+    ),
+    "care_off": ("UPDATE OF enabled ON care_settings", "OLD.enabled AND NOT NEW.enabled"),
+    "history_off": ("UPDATE OF enabled ON history_control", "OLD.enabled AND NOT NEW.enabled"),
+    "official_off": ("INSERT ON official_intake", "NOT NEW.enabled"),
+}
+_KINDS = {*_TABLES, *_REVOKE, "chat", "summary", "group", "query"}
 _META = "erasure_meta(lineage TEXT PRIMARY KEY, checksum BLOB NOT NULL)"
 _LOG = "erasure_log(kind TEXT NOT NULL, token BLOB NOT NULL, PRIMARY KEY(kind,token))"
 
@@ -31,7 +52,8 @@ def _require(ok):
 def _checksum(lineage, events):
     digest = hashlib.sha256(lineage.encode("ascii"))
     for kind, token in sorted(events):
-        _require(kind in _KINDS and isinstance(token, bytes) and len(token) == 32)
+        _require(isinstance(kind, str) and (kind in _KINDS or re.fullmatch("pause:[0-9a-f]{64}", kind)))
+        _require(isinstance(token, bytes) and len(token) == 32)
         digest.update(kind.encode("ascii") + b"\0" + token)
     return digest.digest()
 
@@ -89,22 +111,38 @@ def _attach(db, path):
     _require(db.execute("PRAGMA receipts.quick_check").fetchone()[0] == "ok")
 
 
-def register(db):
+def register(db, *, live=True):
     def token(*parts):
         return hashlib.sha256("".join(parts).encode()).digest()
 
     db.create_function("erasure_digest", -1, token, deterministic=True)
+    db.create_function("erasure_live", 0, lambda: live)
 
 
-def _triggers(db, *, initial):
+def _triggers(db, *, initial, lineage):
     # Integer keys can be reused after rolling back to an older snapshot. Keep
     # random, immutable identities for records that have no stable upstream ID.
     db.execute("""CREATE TABLE IF NOT EXISTS erasure_keys(
                   kind TEXT, item INTEGER, token BLOB NOT NULL, PRIMARY KEY(kind,item)) WITHOUT ROWID""")
     db.execute("CREATE UNIQUE INDEX IF NOT EXISTS erasure_token ON erasure_keys(kind,token)")
+    migrated = db.execute("SELECT 1 FROM sqlite_master WHERE name='erasure_profiles'").fetchone()
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS erasure_profiles(version INTEGER PRIMARY KEY CHECK(version=1))"
+    )
+    if not migrated:
+        db.execute("INSERT INTO erasure_profiles VALUES(1)")
+    _require(db.execute("SELECT 1 FROM erasure_profiles WHERE version=1").fetchone() is not None)
     for kind, table in _TABLES.items():
         if initial:
             db.execute(f"INSERT INTO erasure_keys SELECT ?,id,randomblob(32) FROM {table}", (kind,))
+        elif not migrated and kind in _GRAPH:
+            # Two independently upgraded pre-migration snapshots must identify
+            # the same existing row. New inserts always use fresh random tokens.
+            db.execute(
+                f"""INSERT INTO erasure_keys
+                          SELECT ?,id,erasure_digest(?,?,CAST(id AS TEXT)) FROM {table}""",
+                (kind, lineage, kind),
+            )
         _require(
             db.execute(
                 f"""SELECT 1 FROM {table} t LEFT JOIN erasure_keys k
@@ -143,6 +181,66 @@ def _triggers(db, *, initial):
         WHEN OLD.memory_id IS NOT NULL AND NEW.memory_id IS NULL BEGIN
             INSERT OR IGNORE INTO erasure_log VALUES('summary',erasure_digest(OLD.request_id));
     END""")
+    db.execute("""CREATE TRIGGER IF NOT EXISTS erase_query AFTER DELETE ON plugin_settings BEGIN
+        INSERT OR IGNORE INTO erasure_log VALUES('query',erasure_digest('query:',OLD.id));
+    END""")
+    # Each withdrawal needs its own receipt, including after re-approval.
+    # Only a one-way digest of the group scope is retained outside the snapshot.
+    for kind, (event, condition) in _REVOKE.items():
+        db.execute(f"""CREATE TRIGGER IF NOT EXISTS revoke_{kind} AFTER {event}
+            WHEN erasure_live() AND ({condition}) BEGIN
+                INSERT INTO erasure_log VALUES('{kind}',randomblob(32));
+            END""")
+    db.execute("""CREATE TRIGGER IF NOT EXISTS revoke_scope AFTER INSERT ON group_controls
+        WHEN erasure_live() AND NOT NEW.enabled AND NOT EXISTS(
+            SELECT 1 FROM restored_group_pause WHERE digest=erasure_digest(NEW.account,NEW.grp)
+        ) BEGIN
+            INSERT INTO erasure_log VALUES('pause:' || lower(hex(erasure_digest(NEW.account,NEW.grp))),
+                                          randomblob(32));
+        END""")
+
+
+def _withdraw(db, missing, *, historical_restore):
+    """A verified HA handoff is a normal open. Only explicit historical
+    restores invalidate even grants with no *known* subsequent withdrawal.
+    """
+    from . import identity
+
+    kinds = {kind for kind, _ in missing}
+    unlink = historical_restore or "unlink" in kinds
+    if unlink:
+        db.execute(f"""UPDATE qq_identity SET revision=revision+1,
+            generation=generation+(thread_id IS NOT NULL),thread_id=NULL,confirmed_at=NULL,
+            {identity._CANCEL} WHERE thread_id IS NOT NULL OR proof IS NOT NULL""")
+    elif "cancel_proof" in kinds:
+        db.execute(
+            f"UPDATE qq_identity SET revision=revision+1,{identity._CANCEL} WHERE proof IS NOT NULL"
+        )
+    if unlink or "push_off" in kinds:
+        db.execute("UPDATE care_settings SET push_for=NULL, rev=rev+1 WHERE push_for IS NOT NULL")
+    if historical_restore or "care_off" in kinds:
+        # An image predating the first preference edit has no row and defaults to on.
+        db.execute("INSERT OR IGNORE INTO care_settings(id) VALUES(1)")
+        db.execute("UPDATE care_settings SET enabled=0,rev=rev+1 WHERE enabled=1")
+    if historical_restore or "unpair" in kinds:
+        db.execute("DELETE FROM secondary_owner")
+        db.execute("UPDATE secondary_dispatch SET expires=NULL WHERE guest=0 AND expires IS NOT NULL")
+    if historical_restore or "history_off" in kinds:
+        db.execute("UPDATE history_control SET enabled=0 WHERE enabled=1")
+    if historical_restore or "official_off" in kinds:
+        db.execute("UPDATE official_intake SET enabled=0 WHERE enabled=1")
+    paused = [(bytes.fromhex(k[6:]),) for k in kinds if k.startswith("pause:")]
+    if paused or historical_restore:
+        db.executemany("INSERT OR IGNORE INTO restored_group_pause VALUES(?)", paused)
+        # Materialize known scopes before replay erases their last source.
+        db.execute(
+            """INSERT OR REPLACE INTO group_controls(account,grp,enabled)
+            SELECT account,grp,0 FROM (
+              SELECT account,grp FROM group_controls UNION SELECT account,grp FROM group_summary_queue
+              UNION SELECT account,grp FROM longterm_group)
+            WHERE ? OR erasure_digest(account,grp) IN (SELECT digest FROM restored_group_pause)""",
+            (historical_restore,),
+        )
 
 
 def _replay(db, missing):
@@ -150,6 +248,21 @@ def _replay(db, missing):
     # sessions and related topic references) must also run on restored data.
     db.execute("CREATE TEMP TABLE pending_erasure(kind,token,PRIMARY KEY(kind,token)) WITHOUT ROWID")
     db.executemany("INSERT INTO pending_erasure VALUES(?,?)", missing)
+    from . import people
+
+    affected = db.execute("""SELECT kind,item FROM erasure_keys JOIN pending_erasure USING(kind,token)
+        WHERE kind IN ('person','relation')""").fetchall()
+    for kind, item in affected:
+        _require(item > 0)
+        if kind == "person":
+            people._invalidate(db, person=item)
+        else:
+            people._invalidate(db, edge=item)
+    if affected:
+        people._changed(db)
+    if any(k == "query" for k, _ in missing):
+        db.execute("""DELETE FROM plugin_settings WHERE erasure_digest('query:',id)
+                      IN (SELECT token FROM pending_erasure WHERE kind='query')""")
     for kind, table in _TABLES.items():
         db.execute(
             f"""DELETE FROM {table} WHERE id IN (
@@ -205,7 +318,7 @@ def prepare_promotion(database):
     marker.unlink(missing_ok=True)
 
 
-def startup(db, database):
+def startup(db, database, *, historical_restore=False):
     exists = db.execute("SELECT 1 FROM sqlite_master WHERE name='erasure_meta'").fetchone()
     if not exists:
         # Migrate old live databases once. Their existing QQ tombstones remain useful.
@@ -214,7 +327,7 @@ def startup(db, database):
                 "SELECT 1 FROM sqlite_master WHERE name IN ('erasure_log','erasure_keys')"
             ).fetchone()
         )
-        if os.environ.get("EVERYTHING_RECOVERED") == "1":
+        if historical_restore or os.environ.get("EVERYTHING_RECOVERED") == "1":
             raise sqlite3.DatabaseError("legacy_restore_requires_review")
         lineage = uuid4().hex
         events = {("chat", r[0]) for r in db.execute("SELECT digest FROM forgotten_chat_requests")}
@@ -222,7 +335,7 @@ def startup(db, database):
         _initialize(db, "main", lineage, events)
     else:
         lineage, events = _read(db)
-    _triggers(db, initial=not exists)
+    _triggers(db, initial=not exists, lineage=lineage)
     path = journal_path(database, lineage)
     create = not exists
     if create:
@@ -232,9 +345,14 @@ def startup(db, database):
         _initialize(db, "receipts", lineage, events)
     other, receipts = _read(db, "receipts")
     _require(other == lineage)
-    if missing := receipts - events:
-        _replay(db, missing)
-    if events != receipts:
+    missing = receipts - events
+    if missing or historical_restore:
+        # Replaying a withdrawal must never manufacture a new withdrawal
+        # against another copy of this lineage. Cascading erasures still run.
+        _withdraw(db, missing, historical_restore=historical_restore)
+        if missing:
+            _replay(db, missing)
+    if events != receipts or historical_restore:
         _publish(db, lineage)
     return path
 
@@ -261,10 +379,11 @@ def main():
 
     from .memory import Memory
 
-    if len(sys.argv) != 2 or not Path(sys.argv[1]).is_file():
+    verify_current = len(sys.argv) == 3 and sys.argv[1] == "--verify-current"
+    if (not verify_current and len(sys.argv) != 2) or not Path(sys.argv[-1]).is_file():
         return 2
     try:
-        Memory(sys.argv[1])
+        Memory(sys.argv[-1], historical_restore=not verify_current)
     except (OSError, ValueError, sqlite3.Error):
         return 1
     return 0

@@ -226,7 +226,14 @@ def _invalidate(db, *, person=None, edge=None):
     )
 
 
-def save_person(memory, name, aliases=(), *, person_id=None):
+def _check_revision(db, expected_revision):
+    # The loopback UI must submit the displayed revision. Trusted callers can
+    # still make unconditional changes by ID.
+    if expected_revision is not None and _id(expected_revision, owner=True) != revision(db):
+        raise ValueError("人物或关系已变化，请刷新后重新确认。")
+
+
+def save_person(memory, name, aliases=(), *, person_id=None, expected_revision=None):
     name = _label(name)
     if not isinstance(aliases, (list, tuple)) or len(aliases) > 12:
         raise ValueError("每人最多 12 个别名")
@@ -236,6 +243,7 @@ def save_person(memory, name, aliases=(), *, person_id=None):
         if _normal(alias) != _normal(name):
             unique.setdefault(_normal(alias), alias)
     with memory._db(write=True) as db:
+        _check_revision(db, expected_revision)
         if person_id is None:
             if db.execute("SELECT count(*) FROM people_person WHERE id>0").fetchone()[0] >= 300:
                 raise ValueError("最多可建立 300 个人物")
@@ -318,16 +326,10 @@ def save_relation(
         return next(_public(edge) for edge in _relations(db) if edge["id"] == rid)
 
 
-def _check_removal(db, expected_revision):
-    # Trusted ID-only callers can still request unconditional removal.
-    if expected_revision is not None and _id(expected_revision, owner=True) != revision(db):
-        raise ValueError("人物或关系已变化，请刷新后重新确认。")
-
-
 def remove_person(memory, person_id, *, expected_revision=None):
     _id(person_id)
     with memory._db(write=True) as db:
-        _check_removal(db, expected_revision)
+        _check_revision(db, expected_revision)
         _invalidate(db, person=person_id)
         if not db.execute("DELETE FROM people_person WHERE id=?", (person_id,)).rowcount:
             raise KeyError("未找到人物")
@@ -338,7 +340,7 @@ def remove_person(memory, person_id, *, expected_revision=None):
 def remove_relation(memory, relation_id, *, expected_revision=None):
     _id(relation_id)
     with memory._db(write=True) as db:
-        _check_removal(db, expected_revision)
+        _check_revision(db, expected_revision)
         _invalidate(db, edge=relation_id)
         if not db.execute("DELETE FROM people_relation WHERE id=?", (relation_id,)).rowcount:
             raise KeyError("未找到关系")

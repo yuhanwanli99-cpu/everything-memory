@@ -243,7 +243,7 @@ def _record(db, row, *, original=False):
 class Memory:
     """Each operation uses its own transaction, including version and index changes."""
 
-    def __init__(self, db_path: str | Path, encoder=None):
+    def __init__(self, db_path: str | Path, encoder=None, *, historical_restore=False):
         self.encoder = encoder
         self._temporary = str(db_path) == ":memory:"
         if self._temporary:
@@ -255,7 +255,7 @@ class Memory:
         self.journal = None
         if not self._temporary:
             erasure.prepare_promotion(self.path)
-        db = self._connect()
+        db = self._connect(startup=True)
         try:
             db.execute("PRAGMA journal_mode=WAL")
             from . import (
@@ -286,16 +286,16 @@ class Memory:
             secondary.schema(db)
             secondary_auth.schema(db)
             if not self._temporary:
-                self.journal = erasure.startup(db, self.path)
+                self.journal = erasure.startup(db, self.path, historical_restore=historical_restore)
             db.commit()
         finally:
             db.close()
         if encoder is not None:
             self._fill_missing_embeddings()
 
-    def _connect(self):
+    def _connect(self, *, startup=False):
         db = sqlite3.connect(self.path, timeout=15, uri=self._temporary)
-        erasure.register(db)
+        erasure.register(db, live=not startup)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA secure_delete=ON")

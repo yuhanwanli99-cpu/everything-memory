@@ -38,6 +38,8 @@ CACHE = Path("/var/lib/everything-dr")
 UNITS = Path("/etc/systemd/system")
 ACCESS = Path("/var/lib/everything-link/.ssh/authorized_keys")
 STEP = "init"
+ERASURE_MODULE = "everything/erasure.py"
+CONSENT_MARKER = b"HISTORICAL_CONSENT_VERSION = 1"
 SERVICE_LIMITS = b"""
 [Service]
 Environment=EVERYTHING_RECOVERED=1 EVERYTHING_COMPACT=1 EVERYTHING_CPU_THREADS=2 OMP_NUM_THREADS=2
@@ -426,6 +428,7 @@ def save_live(current, doc, recovery_name, app, database, clear):
     # Record this boundary before starting any writer. Subsequent invocations never
     # reimport a snapshot over a database that might already have new conversations.
     current["phase"] = "installed"
+    current["consent_reset"] = False
     commit(current)
     return current
 
@@ -436,7 +439,13 @@ def online(current):
     # Do not start either service with unchecked historical data. The restricted
     # application user replays the independent ledger after signature validation.
     stage("erasure")
-    fmt.require((APP / "everything" / "erasure.py").is_file())
+    module = APP / ERASURE_MODULE
+    fmt.require(stat.S_ISREG(module.lstat().st_mode))
+    fmt.require(CONSENT_MARKER in module.read_bytes().splitlines())
+    # A pre-upgrade installation has no durable record of the reset. Never guess
+    # whether it has already accepted new grants, even if its code was upgraded.
+    reset = current.get("consent_reset")
+    fmt.require(type(reset) is bool and (reset or current["phase"] == "installed"))
     run(
         [
             "/usr/bin/systemd-run",
@@ -469,10 +478,16 @@ def online(current):
             "utf8",
             "-m",
             "everything.erasure",
+            *(["--verify-current"] if reset else []),
             str(DATA / "personal.sqlite3"),
         ],
         timeout=150,
     )
+    if not reset:
+        # Commit before any writer can start. Even an incomplete startup can
+        # accept new consent before the next resume.
+        current["consent_reset"] = True
+        commit(current)
     stage("start")
     run(["systemctl", "daemon-reload"])
     run(["systemctl", "enable", "--now", "everything-mcp.socket", "everything.service"], timeout=150)
@@ -550,6 +565,12 @@ def execute(action, stream):
     fmt.require(line.endswith(b"\n"))
     header = json.loads(line)
     doc, key, clear = receive(header, activating)
+    if activating:
+        # Check signed source as data. Older packages can still be drilled, but
+        # cannot provision either a live installation or an HA standby.
+        stage("erasure")
+        fmt.require(ERASURE_MODULE in doc["files"])
+        fmt.require(CONSENT_MARKER in fmt.decode(doc["files"][ERASURE_MODULE]).splitlines())
     stage("space")
     fmt.require(
         shutil.disk_usage(APP.parent).free > 2 * doc["runtime"]["bytes"] + header["db_bytes"] * 2 + 2**31
@@ -573,8 +594,6 @@ def execute(action, stream):
         result = probe(app, folder, doc)
         if not activating:
             return dict(result, phase="drill")
-        stage("erasure")
-        fmt.require("everything/erasure.py" in doc["files"])
         if staging:
             # Put a durable interlock in place before provisioning any credentials or units.
             checked_write(STATE / "ha-managed", b"v1\n", 0o600)

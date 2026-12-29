@@ -57,6 +57,7 @@ function fixture() {
     items: [
       {
         id: 1,
+        revision: 1,
         subject: "面试",
         source_id: 2,
         source: records[1].text,
@@ -108,6 +109,7 @@ function fixture() {
         assert.equal(data.expected_version, 2);
         care.items.push({
           id: 2,
+          revision: 1,
           subject: data.subject,
           source_id: data.record_id,
           source: records[data.record_id - 1].text,
@@ -119,6 +121,7 @@ function fixture() {
       }
       case "care/update": {
         const item = care.items.find((row) => row.id === data.id);
+        ++item.revision;
         item.state = {done: "done", dismiss: "dismissed", snooze: "snoozed", reopen: "pending"}[data.action];
         item.inbox_only = false;
         item.due_at = now(data.days ? data.days * 86400000 : -1000);
@@ -178,9 +181,14 @@ function fixture() {
       assert(p.startsWith("/api/companion/"));
       const key = p.slice("/api/companion/".length);
       const data = req.postDataJSON();
-      if (["person/remove", "relation/remove"].includes(key) && data.revision !== snapshot.revision) {
+      const edit = key === "person" && data.person_id != null;
+      if ((edit || ["person/remove", "relation/remove"].includes(key)) && data.revision !== snapshot.revision) {
         calls.push({key, data});
         return route.fulfill({status: 409, json: {detail: "人物或关系已变化，请刷新后重新确认。"}});
+      }
+      if (key === "care/update" && data.revision !== care.items.find((row) => row.id === data.id).revision) {
+        calls.push({key, data});
+        return route.fulfill({status: 409, json: {detail: "关怀待办已变化，请刷新后重新确认。"}});
       }
       if (["person", "relation", "person/remove", "relation/remove"].includes(key)) ++snapshot.revision;
       return route.fulfill({json: mutate(key, data)});
@@ -220,7 +228,19 @@ function fixture() {
         bad = false;
         return route.fulfill({status: 503, json: {detail: "模拟短暂断开"}});
       }
-      return route.fulfill({json: snapshot});
+      const view = u.searchParams.get("care_view");
+      assert(["live", "closed"].includes(view));
+      const groups = {live: [], closed: []};
+      for (const row of care.items)
+        groups[["done", "dismissed"].includes(row.state) ? "closed" : "live"].push(row);
+      groups.live.sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at) || a.id - b.id);
+      groups.closed.sort((a, b) => b.id - a.id);
+      const counts = {live: groups.live.length, closed: groups.closed.length};
+      const limit = 25;
+      const last = Math.max(0, Math.floor((counts[view] - 1) / limit) * limit);
+      const offset = Math.min(Number(u.searchParams.get("care_offset")), last);
+      const items = groups[view].slice(offset, offset + limit);
+      return route.fulfill({json: {...snapshot, care: {...care, view, counts, offset, limit, items}}});
     }
     if (p === "/api/companion/identity") return route.fulfill({json: snapshot.identity});
     if (p === "/api/memories")
@@ -304,19 +324,32 @@ async function run(browser, spec) {
   const ready = async () => {
     await gone('#companion-content[aria-busy="true"]');
   };
+  const refresh = async () => {
+    await page.evaluate(() => document.querySelector("#companion-refresh").click());
+    await page.waitForFunction(() => !document.querySelector("#companion-refresh").disabled);
+  };
   const staleRemoval = async (key, mutate) => {
     const shownRevision = test.snapshot.revision;
     mutate();
     ++test.snapshot.revision;
     // Finish a background refresh while the old confirmation is open.
-    await page.evaluate(() => document.querySelector("#companion-refresh").click());
-    await page.waitForFunction(() => !document.querySelector("#companion-refresh").disabled);
+    await refresh();
     await press("#sheet-footer .destructive");
     await $("#sheet-body").filter({hasText: "刷新后重新确认"}).waitFor();
     await ready();
     assert.equal(test.calls.at(-1).key, key);
     assert.equal(test.calls.at(-1).data.revision, shownRevision);
     assert.equal(await $("#sheet-footer .destructive").count(), 0);
+    await close();
+  };
+  const staleEdit = async (key, shownRevision) => {
+    await refresh();
+    await press("#cp-submit");
+    await $("#sheet-error").filter({hasText: "本次未保存"}).waitFor();
+    await ready();
+    assert.equal(test.calls.at(-1).key, key);
+    assert.equal(test.calls.at(-1).data.revision, shownRevision);
+    assert(await $("#cp-submit").isDisabled());
     await close();
   };
   const commit = async () => {
@@ -383,6 +416,37 @@ async function run(browser, spec) {
     await commit();
     assert.equal(test.calls.at(-1).data.record_id, 3);
     assert.equal(await $(".care-card h3").textContent(), "海边徒步");
+    step("stale snooze, separate care pages and last-row completion");
+    await button("推迟");
+    const item = test.snapshot.care.items.at(-1);
+    const seen = item.revision;
+    ++item.revision;
+    item.state = "dismissed";
+    await staleEdit("care/update", seen);
+    assert.equal(item.state, "dismissed");
+    for (let id = 3; id <= 28; ++id) {
+      test.snapshot.care.items.push({...item, id, state: "pending", due_at: now(id * 60000)});
+    }
+    await refresh();
+    assert.equal(await $(".care-card").count(), 25);
+    assert.equal(await $('[data-view="live"]').innerText(), "待跟进 26");
+    assert.equal(await $('[data-view="closed"]').innerText(), "已结束 2");
+    await layout();
+    await button("下一页");
+    await shown('.care-card[data-id="28"]');
+    assert.equal(await $(".care-card").count(), 1);
+    await button("上一页");
+    await shown('.care-card[data-id="3"]');
+    await button("下一页");
+    await shown('.care-card[data-id="28"]');
+    await button("已完成");
+    await shown('.care-card[data-id="3"]');
+    assert.equal(await $(".care-card").count(), 25);
+    await gone("#companion .ly-pager");
+    await press('[data-view="closed"]');
+    await shown('.care-card[data-id="2"]');
+    assert.equal(await $(".care-card").count(), 3);
+    await layout();
     step("same names, aliases, suggestions, evidence, directed links, edit and remove");
     await tab("people");
     await layout();
@@ -434,9 +498,21 @@ async function run(browser, spec) {
     await gone(".cp-edge");
     await press('[data-view="people"]');
     await press('.cp-person[data-id="3"]');
+    const shownRevision = test.snapshot.revision;
+    const changed = test.snapshot.people.find((person) => person.id === 3);
+    changed.aliases.push("新别名");
+    ++test.snapshot.revision;
+    await refresh();
+    await button("编辑人物", "#sheet");
+    await field("name").fill("过期编辑");
+    await staleEdit("person", shownRevision);
+    assert(changed.aliases.includes("新别名"));
+    await press('.cp-person[data-id="3"]');
     await button("编辑人物", "#sheet");
     await field("name").fill("小雨本人");
     await commit();
+    assert.equal(changed.name, "小雨本人");
+    assert(changed.aliases.includes("新别名"));
     await press('.cp-person[data-id="3"]');
     await button("编辑人物", "#sheet");
     await button("移除", "#sheet");

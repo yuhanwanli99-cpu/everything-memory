@@ -1,6 +1,7 @@
 """QQNT bridge with synthetic UIDs, isolated files, and fake Unix streams. No QQ or database."""
 
 import asyncio
+import hmac
 import importlib.util
 import io
 import json
@@ -402,3 +403,60 @@ def test_http_transport_fixed_private_socket_path_headers_and_bounded_reply(
     assert packet.startswith(b"POST /api/longhun/ingest HTTP/1.1\r\nHost: 127.0.0.1:18428\r\n")
     assert b"Content-Type: application/json\r\n" in packet
     assert json.loads(packet.split(b"\r\n\r\n", 1)[1]) == {"text": EVENT["text"]}
+
+
+@pytest.mark.parametrize(
+    "ticket,verdict,expected",
+    [
+        (None, None, "测试回复"),  # Older app or unapproved candidate.
+        ("d" * 64, True, "测试回复"),
+        ("d" * 64, False, ""),
+        ("d" * 64, 1, ""),
+        ("malformed", None, ""),
+    ],
+)
+def test_owner_answer_rechecked_before_handoff_without_replaying_chat(
+    monkeypatch, ticket, verdict, expected
+):
+    data = {
+        "mode": "candidate",
+        "account": "a" * 64,
+        "peer": "b" * 64,
+        "event_id": "c" * 64,
+        "text": "合成消息",
+    }
+    calls = []
+    key = bytes(range(32))
+
+    class Connection:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def request(self, method, path, payload, headers):
+            calls.append(path)
+            self.body = json.loads(payload)
+            tag = hmac.digest(key, headers["X-Eqq-Time"].encode() + b"\n" + payload, "sha256").hex()
+            assert headers["X-Eqq-Signature"] == tag and method == "POST"
+
+        def getresponse(self):
+            response = Mock(status=200)
+            if calls[-1] == "/api/secondary/chat":
+                assert self.body == data
+                response.getheader.return_value = ticket
+                response.read.return_value = json.dumps({"reply": "测试回复"}).encode()
+            else:
+                assert calls[-1] == "/api/secondary/delivery"
+                assert self.body == {k: data[k] for k in ("account", "peer", "event_id")} | {
+                    "delivery": ticket
+                }
+                response.read.return_value = json.dumps({"current": verdict}).encode()
+            return response
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(bridge, "_Everything", Connection)
+    assert bridge.generate(data, key) == expected
+    assert calls == ["/api/secondary/chat"] + (
+        ["/api/secondary/delivery"] if verdict is not None else []
+    )

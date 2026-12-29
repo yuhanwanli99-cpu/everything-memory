@@ -17,6 +17,7 @@ class _Person(_Body):
     name: str
     aliases: list[str] = Field(default_factory=list, max_length=12)
     person_id: int | None = None
+    expected_revision: int | None = Field(default=None, alias="revision", ge=0, lt=2**63)
 
 
 class _Relation(_Body):
@@ -56,6 +57,7 @@ class _Follow(_Body):
 class _Change(_Key):
     action: Literal["snooze", "done", "dismiss", "reopen"]
     days: int = Field(default=1, ge=1, le=365)
+    expected_revision: int | None = Field(default=None, alias="revision", ge=1, lt=2**63)
 
 
 class _Setting(_Body):
@@ -66,10 +68,20 @@ class _Push(_Revision):
     enabled: bool
 
 
-def read(memory, qq):
+def read(memory, qq, params=None):
+    page = {}
+    if params and any(key in params for key in ("care_view", "care_offset", "care_limit")):
+        try:
+            page = {
+                "view": params.get("care_view", "live"),
+                "offset": int(params.get("care_offset", 0)),
+                "limit": int(params.get("care_limit", 25)),
+            }
+        except ValueError:
+            raise ValueError("关怀分页参数需要使用整数。") from None
     data = people.snapshot(memory)
     info = identity.status(memory)
-    state = care.snapshot(memory)
+    state = care.snapshot(memory, **page)
     state["qq_ready"] = bool(qq and getattr(qq, "can_reach", lambda *_: False)(info["thread_id"]))
     return {**data, "suggestions": people.suggest(memory), "identity": info, "care": state}
 
@@ -94,4 +106,8 @@ def change(memory, path, body):
         "care/qq": (_Push, care.set_push),
     }
     model, apply = handlers[path]
-    return {"ok": True, "item": apply(memory, **model.model_validate(body).model_dump())}
+    fields = model.model_validate(body).model_dump()
+    editing = path == "care/update" or (path == "person" and fields["person_id"] is not None)
+    if editing and fields["expected_revision"] is None:
+        raise ValueError("页面版本冲突，请刷新后重新确认。")
+    return {"ok": True, "item": apply(memory, **fields)}

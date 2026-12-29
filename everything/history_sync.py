@@ -141,7 +141,16 @@ def dispatch(chat, body):
                 )
             ):
                 raise ValueError("历史群范围无效。")
-            with memory._db() as db:
+            with memory._db(write=True) as db:
+                # A signed plan can identify a group that did not exist in the
+                # image. Expose its off switch without accepting any content.
+                if db.execute("SELECT 1 FROM restored_group_pause LIMIT 1").fetchone():
+                    db.executemany(
+                        """INSERT OR IGNORE INTO group_controls(account,grp,enabled)
+                           SELECT ?1,?2,0 WHERE EXISTS (
+                               SELECT 1 FROM restored_group_pause WHERE digest=erasure_digest(?1,?2))""",
+                        ((body["account"], group) for group in groups),
+                    )
                 paused = {
                     r[0]
                     for r in db.execute(

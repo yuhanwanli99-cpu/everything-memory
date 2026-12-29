@@ -106,7 +106,7 @@ def _replay(path, journal):
             ledger.touch(mode=0o600, exist_ok=False)
             with closing(sqlite3.connect(ledger)) as dst, dst:
                 erasure._initialize(dst, "main", lineage, current)
-        Memory(path)
+        Memory(path, historical_restore=True)
         with closing(sqlite3.connect(path)) as db:
             if db.execute("PRAGMA journal_mode=DELETE").fetchone() != ("delete",):
                 raise RestoreError("erasure")

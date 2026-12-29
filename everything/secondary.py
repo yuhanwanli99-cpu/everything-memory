@@ -106,7 +106,7 @@ def check_request(db, request_id, scope):
         raise ValueError("小号消息的处理权已失效。")
 
 
-def _reserve(memory, mode, keys):
+def _reserve(memory, mode, keys, candidate=None):
     """Reserve once across workers and restarts, without storing any guest text."""
     account, peer, event_id = keys
     scope = sha256((account + peer + mode).encode("ascii")).digest()
@@ -114,6 +114,14 @@ def _reserve(memory, mode, keys):
     # must never replay a previous guest message into the owner's conversation.
     request_id = request_key(account, event_id)
     with memory._db(write=True) as db:
+        # Approval can be withdrawn between classifying the event and claiming it.
+        if (
+            candidate is not None
+            and not db.execute(
+                "SELECT 1 FROM secondary_owner WHERE id=1 AND approved=1 AND candidate=?", (candidate,)
+            ).fetchone()
+        ):
+            return None
         if db.execute(
             """SELECT 1 FROM secondary_dispatch WHERE request_id=?
                UNION ALL SELECT 1 FROM chat_turns WHERE request_id=?""",
@@ -172,10 +180,18 @@ def _guest(chat, text):
         chat.lock.release()
 
 
-def reply(chat, body):
+def clip(answer):
+    """Keep the complete reply, including any replication notice, inside QQ's UTF-16 limit."""
+    encoded = answer.encode("utf-16-le")
+    if len(encoded) > 3000:
+        return encoded[:2998].decode("utf-16-le", errors="ignore").rstrip() + "…"
+    return answer
+
+
+def reply(chat, body, *, candidate=None):
     """Return an empty reply for duplicates, rate limits and ambiguous failures."""
     mode, keys, text = _validate(body)
-    reservation = _reserve(chat.memory, mode, keys)
+    reservation = _reserve(chat.memory, mode, keys, candidate)
     if reservation is None:
         return {"reply": ""}
     request_id, thread_id, scope = reservation
@@ -191,10 +207,7 @@ def reply(chat, body):
         if not _safe(answer, keys):
             answer = ""
         else:
-            answer = answer.strip()
-            encoded = answer.encode("utf-16-le")
-            if len(encoded) > 3000:
-                answer = encoded[:2998].decode("utf-16-le", errors="ignore").rstrip() + "…"
+            answer = clip(answer.strip())
     except Exception:  # noqa: BLE001 - never deliver provider diagnostics or other users' data
         answer = ""
     finally:

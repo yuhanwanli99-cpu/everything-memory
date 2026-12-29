@@ -13,6 +13,8 @@ HASH = re.compile("[a-f0-9]{64}")
 
 
 def schema(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS restored_group_pause(
+        digest BLOB PRIMARY KEY CHECK(length(digest)=32)) WITHOUT ROWID""")
     db.execute("""CREATE TABLE IF NOT EXISTS group_controls (
         account TEXT NOT NULL, grp TEXT NOT NULL, enabled INTEGER NOT NULL,
         PRIMARY KEY(account,grp))""")
@@ -43,7 +45,9 @@ def official_enabled(db, account):
 def longhun_group_enabled(db, account, group):
     return (
         db.execute(
-            "SELECT 1 FROM group_controls WHERE account=? AND grp=? AND enabled=0", (account, group)
+            """SELECT 1 FROM group_controls WHERE account=?1 AND grp=?2 AND enabled=0
+               UNION ALL SELECT 1 FROM restored_group_pause WHERE digest=erasure_digest(?1,?2) LIMIT 1""",
+            (account, group),
         ).fetchone()
         is None
     )
@@ -170,15 +174,20 @@ def change(memory, account, body):
         raise ValueError("请先确认要操作的范围。")
     with memory._db(write=True) as db:
         if not db.execute(
-            """SELECT 1 FROM group_controls WHERE account=? AND grp=?
-               UNION ALL SELECT 1 FROM group_summary_queue WHERE account=? AND grp=? LIMIT 1""",
-            (owner, group, owner, group),
+            """SELECT 1 FROM group_controls WHERE account=?1 AND grp=?2
+               UNION ALL SELECT 1 FROM group_summary_queue WHERE account=?1 AND grp=?2
+               UNION ALL SELECT 1 FROM restored_group_pause WHERE digest=erasure_digest(?1,?2) LIMIT 1""",
+            (owner, group),
         ).fetchone():
             raise KeyError()
         db.execute(
             "INSERT OR REPLACE INTO group_controls VALUES (?,?,?)",
             (owner, group, body.get("enabled", False)),
         )
+        if body.get("enabled"):
+            db.execute(
+                "DELETE FROM restored_group_pause WHERE digest=erasure_digest(?,?)", (owner, group)
+            )
         if action == "forget_scope":
             return {"ok": True, "removed": longterm.forget_scope(db, owner, group)}
         return {"ok": True}

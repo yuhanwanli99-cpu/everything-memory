@@ -757,7 +757,8 @@ window.workspace = (() => {
       tab = "care",
       peopleFilter = "people",
       peopleTerm = "",
-      archive = false;
+      careView = "live",
+      careOffset = 0;
     let loading = false,
       writing = false,
       serial = 0,
@@ -860,16 +861,24 @@ window.workspace = (() => {
       reload.disabled = true;
       setNotice(snapshot ? "" : "正在读取…");
       try {
-        const next = await api("companion");
+        const query = new URLSearchParams({care_view: careView, care_offset: careOffset});
+        const next = await api("companion?" + query);
         if (ticket !== serial || !isHere()) return;
         if (
           !next.identity ||
           !next.care ||
           !Array.isArray(next.care.items) ||
+          next.care.view !== careView ||
+          !Number.isSafeInteger(next.care.counts?.live) ||
+          !Number.isSafeInteger(next.care.counts?.closed) ||
+          !Number.isSafeInteger(next.care.offset) ||
+          !Number.isSafeInteger(next.care.limit) ||
+          next.care.limit < 1 ||
           ![next.people, next.relations, next.suggestions].every(Array.isArray)
         )
           throw new Error("陪伴数据不完整，请刷新后重试。");
         snapshot = next;
+        careOffset = next.care.offset;
         ++revisionEpoch;
         reconcileCode();
         setNotice();
@@ -912,6 +921,10 @@ window.workspace = (() => {
         if (continueHere && modal && !next) sheet.close();
         if (continueHere && noticeText) toast(noticeText);
         if (path === "identity/begin" && continueHere) showCode(payload.thread_id, result);
+        if (path === "care/add" && continueHere) {
+          careView = "live";
+          careOffset = 0;
+        }
         await refresh();
         if (next && current() && snapshot) next(result);
         if (path.startsWith("care/") || path.startsWith("identity/")) {
@@ -921,9 +934,13 @@ window.workspace = (() => {
         if (current() && modal) {
           if (err.status === 409 && (path === "person/remove" || path === "relation/remove"))
             removalConflict();
-          else dialogError(err);
+          else if (err.status === 409 && (path === "person" || path === "care/update")) {
+            dialogError(new Error("内容已变化，本次未保存。请关闭此窗口，核对最新资料后重新编辑。"));
+            byId("cp-submit").disabled = true;
+          } else dialogError(err);
         } else if (isHere()) setNotice(err.message, true);
         if (err.status === 409 || err.status === 404 || path === "identity/begin") await refresh();
+        if (!modal && current() && err.status === 409) toast(err.message);
       } finally {
         if (modal) {
           session.saving = false;
@@ -945,7 +962,7 @@ window.workspace = (() => {
       submit.id = "cp-submit";
       form.onsubmit = (e) => {
         e.preventDefault();
-        if (session.saving) return;
+        if (session.saving || submit.disabled) return;
         byId("sheet-error").hidden = true;
         onSubmit();
       };
@@ -1099,7 +1116,6 @@ window.workspace = (() => {
         if (item) return updateCare(item, "snooze", n);
         const record = source();
         if (!record) return;
-        archive = false;
         save(
           "care/add",
           {
@@ -1119,7 +1135,7 @@ window.workspace = (() => {
         dismiss: "已设置不再问",
         reopen: "已恢复跟进",
       };
-      save("care/update", {id: item.id, action, ...(days && {days})}, messages[action]);
+      save("care/update", {id: item.id, revision: item.revision, action, ...(days && {days})}, messages[action]);
     }
     function careRow(item) {
       const card = el("article", "cp-card care-card");
@@ -1195,11 +1211,17 @@ window.workspace = (() => {
       panel.append(summary, info);
       return panel;
     }
+    async function showCarePage(view, offset = 0) {
+      if (writing) return;
+      careView = view;
+      careOffset = offset;
+      await refresh();
+      if (isHere() && tab === "care") page.scrollTop = 0;
+    }
     function drawCare() {
       const {care, identity} = snapshot;
-      const live = care.items.filter((item) => !finished(item));
-      const closed = care.items.filter(finished);
-      const current = archive ? closed : live;
+      const {view, counts, items, limit, offset} = care;
+      const total = counts[view];
       content.append(
         heading(
           "想再聊的事",
@@ -1225,25 +1247,30 @@ window.workspace = (() => {
         settings,
         chips(
           [
-            ["live", "待跟进 " + live.length],
-            ["closed", "已结束 " + closed.length],
+            ["live", "待跟进 " + counts.live],
+            ["closed", "已结束 " + counts.closed],
           ],
-          archive ? "closed" : "live",
-          (view) => {
-            archive = view === "closed";
-            render();
-          },
+          view,
+          showCarePage,
         ),
       );
-      if (!current.length) {
+      if (total > limit) {
+        const previous = button("button", "上一页", () => showCarePage(view, offset - limit));
+        const next = button("button", "下一页", () => showCarePage(view, offset + limit));
+        previous.disabled = offset === 0;
+        next.disabled = offset + items.length >= total;
+        const position = el("span", "", (offset + 1) + "–" + (offset + items.length) + " / " + total);
+        position.setAttribute("aria-live", "polite");
+        content.append(row("ly-pager cp-actions", previous, position, next));
+      }
+      if (!items.length) {
         content.append(
-          archive
+          view === "closed"
             ? empty("ok", "还没有结束的待办", "已完成或不再问的内容会留在这里，随时可以恢复。")
             : empty("plan", "暂时没有待跟进的事", "选一条面试计划，三天后再聊聊结果。"),
         );
       } else {
-        if (!archive) current.sort((a, b) => Date.parse(a.due_at) - Date.parse(b.due_at));
-        content.append(row("cp-list", ...current.map(careRow)));
+        content.append(row("cp-list", ...items.map(careRow)));
       }
       const privacy = hint("官方机器人只向已确认的本人私聊推送关怀。访客只进行单轮对话，不读取个人记忆。");
       content.append(row("privacy", icon("shield"), privacy));
@@ -1331,7 +1358,7 @@ window.workspace = (() => {
           if (!name.value.trim() || list.length > 12 || list.some((a) => Array.from(a).length > 32))
             return dialogError(new Error("请填写人物名称，别名最多 12 个，每个最多 32 字。"));
           const payload = {name: name.value.trim(), aliases: list};
-          if (person) payload.person_id = person.id;
+          if (person) Object.assign(payload, {person_id: person.id, revision: person.revision});
           save("person", payload, person ? "已更新人物" : "已添加人物", after);
         },
         person ? [danger("移除", () => removePerson(person))] : [],
@@ -1492,7 +1519,10 @@ window.workspace = (() => {
       dialog("人物详情", [row("cp-form", face(p), hint("关联关系 " + edges.length + " 条"), list)], actions);
     }
     function personCard(person) {
-      const card = button("cp-card cp-person", "", () => showPerson(person));
+      // Keep the version of the visible row even if a background refresh
+      // finishes while its detail dialog or the subsequent edit form is open.
+      const shown = {...person, revision: snapshot.revision};
+      const card = button("cp-card cp-person", "", () => showPerson(shown));
       card.dataset.id = person.id;
       const edges = edgesFor(person.id);
       const linked = edges.filter((r) => r.active).length;
@@ -1881,8 +1911,11 @@ window.workspace = (() => {
       refresh();
     };
     byId("care-due").onclick = () => {
-      archive = false;
+      const here = isHere();
+      careView = "live";
+      careOffset = 0;
       open("care");
+      if (here) refresh();
     };
     sheet.addEventListener("close", () => {
       if (!sheet.open || tokenPanel?.seq !== session.dialogSeq) clearCode();

@@ -189,7 +189,9 @@ def create_app(memory, model=None, *, summary_model=None, qq=None):
                 secondary_auth.status(memory) if method == "GET" else secondary_auth.change(memory, body)
             )
         if action == "secondary_chat":
-            return secondary_auth.dispatch(chat, body)
+            return secondary_auth.prepare(chat, body)
+        if action == "secondary_delivery":
+            return {"current": secondary_auth.current(memory, body)}
         if action == "topics":
             if method == "POST":
                 return topics.change(chat, body)
@@ -260,7 +262,7 @@ def create_app(memory, model=None, *, summary_model=None, qq=None):
             finally:
                 probe_lock.release()
         if action == "companion":
-            return companion.read(memory, qq)
+            return companion.read(memory, qq, params)
         if action == "identity":
             return identity.status(memory)
         if action == "companion_change":
@@ -378,9 +380,11 @@ def create_app(memory, model=None, *, summary_model=None, qq=None):
                     if len(payload) + len(data) > 800_000:
                         return error("单次内容过长，请分段保存。", 413)
                     payload.extend(data)
-                if action in ("secondary_chat", "history_ingest") and not secondary_auth.authorized(
-                    request.headers, payload
-                ):
+                if action in (
+                    "secondary_chat",
+                    "secondary_delivery",
+                    "history_ingest",
+                ) and not secondary_auth.authorized(request.headers, payload):
                     return error("小号通道未授权。", 403)
                 body = json.loads(payload)
             if action == "qq_pairing":
@@ -408,20 +412,27 @@ def create_app(memory, model=None, *, summary_model=None, qq=None):
                         "detail": "仅默认端口的个人库支持 QQ 私聊。请运行 Personal.cmd。",
                     }
                 )
+            headers = {}
+            synced = True
             if (
                 ha_guard.primary()
                 and request.method in {"POST", "PATCH"}
-                and action not in {"probe", "qq_pairing", "plugin_preview", "group_recall"}
+                and action
+                not in {"probe", "qq_pairing", "plugin_preview", "group_recall", "secondary_delivery"}
                 and (action != "history_ingest" or body.get("mode") == "page")
                 and (action != "ask" or result.get("saved_id") is not None)
             ):
                 synced = await run_in_threadpool(ha_guard.confirmed)
-                if action in ("secondary_chat", "history_ingest") and not ha_guard.permitted(2):
-                    return error("当前节点暂不可用。", 503)
-                return JSONResponse(
-                    result, headers={"X-Everything-Replica": "confirmed" if synced else "pending"}
+                headers["X-Everything-Replica"] = "confirmed" if synced else "pending"
+            if action == "secondary_chat":
+                result, ticket = await run_in_threadpool(
+                    secondary_auth.finish, memory, body, result, synced
                 )
-            return JSONResponse(result)
+                if ticket:
+                    headers["X-Eqq-Delivery"] = ticket
+            if action in ("secondary_chat", "history_ingest") and not ha_guard.permitted(2):
+                return error("当前节点暂不可用。", 503)
+            return JSONResponse(result, headers=headers)
         except (json.JSONDecodeError, ValidationError, UnicodeError, RecursionError):
             return error("输入格式有误，请核对必填项和文本长度。", 422)
         except KeyError:
@@ -448,6 +459,7 @@ def create_app(memory, model=None, *, summary_model=None, qq=None):
             route("layers", "layers", ["GET", "POST"]),
             route("secondary", "secondary", ["GET", "POST"]),
             route("secondary_chat", "secondary/chat", ["POST"]),
+            route("secondary_delivery", "secondary/delivery", ["POST"]),
             route("history", "history", ["GET", "POST"]),
             route("history_ingest", "secondary/history", ["POST"]),
             route("topics", "topics", ["GET", "POST"]),

@@ -63,6 +63,27 @@ def test_confirmation_is_bound_to_the_displayed_graph(graph, kind, change):
     assert people.snapshot(memory) == after
 
 
+def test_person_edit_checks_the_graph_version_shown_with_the_form(graph):
+    memory, web, person, _ = graph
+    path = "/api/companion/person"
+    revision = web.get("/api/companion").json()["revision"]
+    original = {"person_id": person, "name": "星子", "aliases": []}
+    for extra in ({}, {"revision": None}):
+        assert web.post(path, json={**original, **extra}).status_code == 409
+    for invalid in (True, "1", -1, 2**63):
+        assert web.post(path, json={**original, "revision": invalid}).status_code == 422
+    saved = {**original, "aliases": ["星星"], "revision": revision}
+    assert web.post(path, json=saved).status_code == 200
+    fresh = people.snapshot(memory)
+    stale = {**original, "name": "新名字", "revision": revision}
+    assert web.post(path, json=stale).status_code == 409
+    assert people.snapshot(memory) == fresh
+    assert fresh["people"][-1]["aliases"] == ["星星"]
+    latest = {**saved, "name": "新名字", "revision": fresh["revision"]}
+    assert web.post(path, json=latest).json()["item"]["name"] == "新名字"
+    assert web.post(path, json={"name": "新人物"}).status_code == 200
+
+
 @pytest.mark.parametrize("kind", ["person", "relation"])
 def test_no_http_fallback_for_unversioned_or_malformed_confirmations(graph, kind):
     memory, web, person, edge = graph
@@ -78,7 +99,7 @@ def test_no_http_fallback_for_unversioned_or_malformed_confirmations(graph, kind
     assert people.snapshot(memory) == before
 
 
-@pytest.mark.parametrize("kind", ["person", "relation"])
+@pytest.mark.parametrize("kind", ["person", "relation", "edit"])
 def test_revision_checked_after_writer_acquires_lock(graph, monkeypatch, kind):
     memory, _, person, edge = graph
     shown = people.snapshot(memory)
@@ -93,6 +114,11 @@ def test_revision_checked_after_writer_acquires_lock(graph, monkeypatch, kind):
             yield db
 
     monkeypatch.setattr(memory, "_db", interleave)
+    if kind == "edit":
+        with pytest.raises(ValueError, match="已变化"):
+            people.save_person(memory, "旧表单", person_id=person, expected_revision=shown["revision"])
+        assert people.snapshot(memory)["people"][-1]["name"] == "青叶"
+        return
     remove = people.remove_person if kind == "person" else people.remove_relation
     target = person if kind == "person" else edge
     with pytest.raises(ValueError, match="已变化"):

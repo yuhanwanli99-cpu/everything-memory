@@ -156,14 +156,32 @@ function projectHistory(record, account, group, nowSeconds) {
   } catch { return null; }
 }
 
+// Inspect only bounded metadata before choosing the 30 records to fully
+// project. A priority hint never substitutes for project()'s validation.
+const RECORD_LIMIT = 30;
+function priority(record, selfUid) {
+  if (!object(record)) return 2;
+  const type = own(record, 'chatType');
+  if (type === 1 || type === '1') return 0;
+  if (type !== 2 && type !== '2') return 2;
+  const parts = own(record, 'elements');
+  if (!Array.isArray(parts) || parts.length > 6) return 2;
+  for (let i = 0; i < parts.length; i++) {
+    const part = own(parts, i);
+    const text = object(part) && own(part, 'textElement');
+    if (object(text) && own(text, 'atType') === 2 && own(text, 'atNtUid') === selfUid) return 1;
+  }
+  return 2;
+}
+
 function extract(frame, selfUid, nowSeconds, count = ignore, allowChat = false) {
   const out = [];
   if (!uid(selfUid) || !Number.isFinite(nowSeconds) || nowSeconds <= 0 ||
       !Number.isSafeInteger(Math.floor(nowSeconds))) return out;
   const now = Math.floor(nowSeconds), seen = new Set();
   const frames = Array.isArray(frame) ? frame : [frame];
-  let budget = 30;
-  for (let i = 0; i < Math.min(frames.length, 16) && budget; i++) {
+  const queues = [[], [], []], capped = new Set();
+  for (let i = 0; i < Math.min(frames.length, 16); i++) {
     try {
       const item = own(frames, i);
       if (!object(item)) { count('recv_frame_error'); continue; }
@@ -177,21 +195,37 @@ function extract(frame, selfUid, nowSeconds, count = ignore, allowChat = false) 
       if (!Array.isArray(list)) { count('recv_missing_list'); continue; }
       count('recv_batch');
       if (!list.length) count('recv_empty');
-      if (list.length > budget) count('recv_record_cap');
-      for (let j = 0; j < list.length && budget; j++, budget--) {
-        count('records');
+      const limit = allowChat === true ? 2 * RECORD_LIMIT : RECORD_LIMIT;
+      if (list.length > limit) capped.add(i);
+      for (let j = 0; j < Math.min(list.length, limit); j++) {
         try {
-          const msg = project(own(list, j), selfUid, now, count, allowChat);
-          if (!msg) continue;
-          const key = msg.group + '/' + msg.speaker + '/' + msg.event_id;
-          if (seen.has(key)) { count('batch_duplicates'); continue; }
-          seen.add(key);
-          out.push(msg);
-          count('projected');
+          const record = own(list, j);
+          const queue = queues[allowChat === true ? priority(record, selfUid) : 2];
+          if (queue.length < RECORD_LIMIT) queue.push({ record, frameIndex: i, offset: j });
+          else capped.add(i);
         } catch { count('record_error'); }
       }
     } catch { count('recv_frame_error'); }
   }
+  // Prioritize admission and private replies without reordering group history.
+  const [direct, mentions, ordinary] = queues;
+  const groups = mentions.concat(ordinary);
+  const room = RECORD_LIMIT - direct.length;
+  for (const item of groups.slice(room)) capped.add(item.frameIndex);
+  const admitted = groups.slice(0, room).sort((a, b) => a.frameIndex - b.frameIndex || a.offset - b.offset);
+  for (const { record } of direct.concat(admitted)) {
+    count('records');
+    try {
+      const msg = project(record, selfUid, now, count, allowChat);
+      if (!msg) continue;
+      const key = msg.group + '/' + msg.speaker + '/' + msg.event_id;
+      if (seen.has(key)) { count('batch_duplicates'); continue; }
+      seen.add(key);
+      out.push(msg);
+      count('projected');
+    } catch { count('record_error'); }
+  }
+  for (const _ of capped) count('recv_record_cap');
   return out;
 }
 

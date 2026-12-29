@@ -157,12 +157,12 @@ def check_records(path, counts, done):
         for turn in group["turns"]:
             turns += 1
             qq_turns += turn.get("channel") == "qq"
+            secondary = turn["request_id"].startswith("secondary-v1:")
+            require(secondary == (turn.get("channel") == "secondary"))
             # Earlier releases allowed web replies in secondary threads. Keep
             # their actual provenance without accepting a lost bridge mapping.
             legacy_web = (
-                thread.get("channel") == "secondary"
-                and turn.get("channel") is None
-                and not turn["request_id"].startswith("secondary-v1:")
+                thread.get("channel") == "secondary" and turn.get("channel") is None and not secondary
             )
             require(legacy_web or turn.get("channel") == thread.get("channel"))
             if turn["summary_status"] != "done":
@@ -189,6 +189,44 @@ def check_records(path, counts, done):
         ).fetchone()
     require(bool(row) == bool(counts["records"]))
     return qq_turns, memory.get(row[0]) if row else None
+
+
+def _profile_rows(path):
+    # Count user-defined content after additive schema migration on the copy.
+    # Exclude the built-in owner, migration markers and deletion receipts.
+    # These counts are separate from the signed backup manifest's rows.
+    with closing(sqlite3.connect(path)) as db:
+        rows = {
+            "people_person": db.execute("SELECT count(*) FROM people_person WHERE id<>0").fetchone()[0]
+        }
+        for table in (
+            "people_alias",
+            "people_relation",
+            "longterm_style",
+            "plugin_settings",
+            "care_items",
+            "secondary_owner",
+            "group_controls",
+            "official_intake",
+        ):
+            rows[table] = db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+    return rows
+
+
+def _check_search_page(path, query, hits):
+    from everything.runtime import open_memory
+
+    # The ID checked by memory_get need not rank in the first 100 results.
+    # Compare the actual page with local retrieval, including the provenance
+    # of each passage, without exposing the original text of revised records.
+    expected = {r["id"]: r for r in open_memory(path).search(query, limit=100)}
+    require(hits and len(hits) == len(expected) and {h["id"] for h in hits} == expected.keys())
+    require(any(hit["semantic_score"] is not None for hit in hits))
+    for hit in hits:
+        row = expected[hit["id"]]
+        require(hit["excerpt"] == row["excerpt"] and hit["excerpt"] in row["text"])
+        require(hit["semantic_score"] == row["semantic_score"])
+        require(hit.get("conversation") == row.get("conversation"))
 
 
 async def check_mcp(path, record):
@@ -218,10 +256,7 @@ async def check_mcp(path, record):
         if not record:
             require(not hits)
             return
-        hit = next(h for h in hits if h["id"] == record["id"])
-        require(hit["excerpt"] in record["text"] and hit["semantic_score"] is not None)
-        if record.get("conversation") and record["version"] == 1:
-            require(hit["conversation"] == record["conversation"])
+        _check_search_page(path, query, hits)
 
 
 def check(source):
@@ -243,6 +278,7 @@ def check(source):
 
             seed_drill(copy)
             qq_turns, record = check_records(copy, counts, report["summary_status"]["done"])
+            profiles = _profile_rows(copy)
             stage = "mcp"
             asyncio.run(check_mcp(copy, record))
         return dict(
@@ -254,7 +290,13 @@ def check(source):
             mcp_get=bool(record),
             mcp_search=True,
             mcp_qq=bool(record and record.get("channel") == "qq"),
-            empty=not (record or counts["chat_turns"] or any(report["group_rows"].values())),
+            profile_rows=profiles,
+            empty=not (
+                record
+                or counts["chat_turns"]
+                or any(report["group_rows"].values())
+                or any(profiles.values())
+            ),
         )
     except Exception:  # noqa: BLE001 - never print a database row, user text, or a subprocess error
         return {"ok": False, "error": stage}

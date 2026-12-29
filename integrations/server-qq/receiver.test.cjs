@@ -142,6 +142,37 @@ test('malformed records, inherited properties and getters cannot inject or block
   assert.equal(read, false);
 });
 
+test('busy groups cannot displace a private message or a native mention in a later frame', () => {
+  const direct = record({ chatType: 1, peerUid: friend, senderUin: 7654321 });
+  const mention = record({ msgId: 999, elements: [at(), part(text)] });
+  for (const size of [29, 30, 31, 500]) {
+    const groupRows = Array.from({ length: size }, (_, i) => record({ msgId: i + 1 }));
+    const metrics = {};
+    const batch = [frame(groupRows), frame([mention, direct])];
+    const result = extract(batch, self, now, k => { metrics[k] = (metrics[k] ?? 0) + 1; }, true);
+    assert.equal(result.length, 30);
+    assert.equal(result[0].direct, true);
+    assert.equal(result.at(-1).mention, true);
+    assert.deepEqual(result.slice(1, -1).map(row => row.event_id), groupRows.slice(0, 28).map(row => String(row.msgId)));
+    assert.equal(metrics.recv_record_cap, 1);
+    assert.equal(metrics.records, 30);
+    assert.equal(metrics.projected, 30);
+    assert.equal(extract(batch, self, now).some(event => event.direct || event.mention), false);
+  }
+});
+
+test('same-frame prioritization keeps the cap and never invokes record accessors', () => {
+  const rows = Array.from({ length: 30 }, (_, i) => record({ msgId: i + 1 }));
+  const direct = record({ chatType: '1', peerUid: friend });
+  let read = false;
+  const bad = Object.defineProperty(record(), 'chatType', { get() { read = true; return 1; } });
+  const invalid = record({ chatType: 1, peerUid: friend, isHistory: true });
+  const result = extract(frame([...rows, bad, invalid, direct]), self, now, undefined, true);
+  assert.equal(read, false);
+  assert.equal(result.filter(msg => msg.direct).length, 1);
+  assert.equal(result.length, 29);
+});
+
 test('diagnosis counts fixed rejection stages and never changes the accepted projections', () => {
   const { counters } = require('./receiver.cjs');
   const values = Object.fromEntries(counters.map(name => [name, 0]));

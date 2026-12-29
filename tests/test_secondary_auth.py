@@ -7,7 +7,7 @@ import time
 import pytest
 from starlette.testclient import TestClient
 
-from everything import secondary_auth
+from everything import ha_guard, secondary_auth
 from everything.memory import Memory
 from everything.webapp import create_app
 
@@ -15,6 +15,7 @@ KEY = bytes(range(32))
 ACCOUNT, PEER = "a" * 64, "b" * 64
 CONTROL = "/api/secondary"
 CHAT = CONTROL + "/chat"
+DELIVERY = CONTROL + "/delivery"
 GUEST = "一条合成的访客请求。"
 OWNER = "周六我准备去郊外骑车。"
 
@@ -55,6 +56,10 @@ def signed(index=1, *, key=KEY, age=0, **changes):
         "text": GUEST,
         **changes,
     }
+    return signed_json(body, key=key, age=age)
+
+
+def signed_json(body, *, key=KEY, age=0):
     payload = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()
     stamp = str(int(time.time()) - age)
     tag = hmac.digest(key, stamp.encode() + b"\n" + payload, "sha256").hex()
@@ -208,3 +213,107 @@ def test_absent_or_invalid_temporary_config_fails_closed(bridge, content):
     assert client.post(CHAT, **signed()).status_code == 403
     assert client.post(CONTROL, json={"action": "revoke", "confirm": True}).status_code == 400
     assert not fake.calls
+
+
+def approve(client, index=1):
+    first = client.post(CHAT, **signed(index))
+    assert first.json() == {"reply": "测试回复"} and "X-Eqq-Delivery" not in first.headers
+    candidate = client.get(CONTROL).json()["candidate"]
+    command = {"action": "approve", "confirm": True, "candidate": candidate}
+    assert client.post(CONTROL, json=command).json()["paired"]
+    return candidate
+
+
+def revoke(client):
+    assert not client.post(CONTROL, json={"action": "revoke", "confirm": True}).json()["paired"]
+
+
+@pytest.mark.parametrize("replace", [False, True])
+def test_owner_revocation_while_waiting_for_replica_withholds_previous_reply(
+    bridge, monkeypatch, replace
+):
+    client, _ = bridge
+    candidate = approve(client)
+
+    def during_replication():
+        # The owner turn has committed. The HTTP reply is still held by the replica wait.
+        assert len(client.get("/api/chats").json()["items"]) == 1
+        with monkeypatch.context() as local:
+            local.setattr(ha_guard, "primary", lambda: False)
+            revoke(client)
+            if replace:
+                assert approve(client, 3) != candidate
+        return True
+
+    monkeypatch.setattr(ha_guard, "primary", lambda: True)
+    monkeypatch.setattr(ha_guard, "permitted", lambda margin=0: True)
+    monkeypatch.setattr(ha_guard, "confirmed", during_replication)
+    result = client.post(CHAT, **signed(2, text=OWNER))
+    assert result.status_code == 200 and result.json() == {"reply": ""}
+    assert "X-Eqq-Delivery" not in result.headers
+
+
+def test_owner_revocation_during_inference_cancels_the_reservation(bridge):
+    client, fake = bridge
+    approve(client)
+
+    def cancel(*args, **kwargs):
+        revoke(client)
+        return "旧答复"
+
+    fake.complete = cancel
+    assert client.post(CHAT, **signed(2, text=OWNER)).json() == {"reply": ""}
+    assert not client.get(CONTROL).json()["paired"]
+    assert not client.get("/api/chats").json()["items"]
+
+
+def test_pending_warning_only_for_current_owner_even_at_utf16_limit(bridge, monkeypatch):
+    client, fake = bridge
+    monkeypatch.setattr(ha_guard, "primary", lambda: True)
+    monkeypatch.setattr(ha_guard, "permitted", lambda margin=0: True)
+    monkeypatch.setattr(ha_guard, "confirmed", lambda: False)
+    approve(client)
+    for i, other in enumerate(({"mode": "friend"}, {"mode": "group"}, {"peer": "c" * 64}), 2):
+        response = client.post(CHAT, **signed(i, **other))
+        assert response.json() == {"reply": "测试回复"}
+        assert response.headers["X-Everything-Replica"] == "pending"
+        assert "X-Eqq-Delivery" not in response.headers
+    fake.complete = lambda *a, **kw: "😀" * 750
+    response = client.post(CHAT, **signed(5, text=OWNER))
+    assert response.headers["X-Everything-Replica"] == "pending"
+    answer = response.json()["reply"]
+    assert answer.startswith("【本条异地同步暂未确认】\n😀") and answer.endswith("…")
+    assert len(answer.encode("utf-16-le")) <= 3000
+    assert client.post(CHAT, **signed(5, text=OWNER)).json() == {"reply": ""}
+    monkeypatch.setattr(ha_guard, "confirmed", lambda: True)
+    assert client.post(CHAT, **signed(6, text=OWNER)).json() == {"reply": "😀" * 750}
+
+
+def test_delivery_recheck_only_valid_for_same_event_and_same_approval(bridge, monkeypatch):
+    client, fake = bridge
+    first = approve(client)
+    response = client.post(CHAT, **signed(2, text=OWNER))
+    ticket = response.headers["X-Eqq-Delivery"]
+    assert first not in ticket and ticket not in response.text
+    check = {"account": ACCOUNT, "peer": PEER, "event_id": f"{2:064x}", "delivery": ticket}
+    assert client.post(DELIVERY, json=check).status_code == 403
+    assert client.post(DELIVERY, **signed_json({**check, "text": OWNER})).status_code == 400
+    assert client.post(DELIVERY, **signed_json(check, age=60)).status_code == 403
+
+    def current(**changes):
+        return client.post(DELIVERY, **signed_json({**check, **changes})).json()["current"]
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ha_guard, "primary", lambda: True)
+        patch.setattr(ha_guard, "permitted", lambda margin=0: True)
+        patch.setattr(ha_guard, "confirmed", lambda: pytest.fail("read-only confirmation must not wait"))
+        assert current()
+        patch.setattr(ha_guard, "permitted", lambda margin=0: False)
+        assert not current()
+    assert not current(peer="c" * 64) and not current(delivery="c" * 64)
+    assert client.post(CHAT, **signed(3, text=OWNER)).json() == {"reply": "测试回复"}
+    assert not current(event_id=f"{3:064x}")
+    revoke(client)
+    assert not current()
+    assert approve(client, 4) != first and not current()
+    assert len(fake.calls) == 4

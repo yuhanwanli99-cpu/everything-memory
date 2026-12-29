@@ -176,6 +176,9 @@ def host(tmp_path, monkeypatch, capsys):
         },
         "secrets": fmt.encode(RUNTIME),
     }
+    doc["files"]["everything/erasure.py"] = fmt.encode(
+        b"# synthetic\r\nHISTORICAL_CONSENT_VERSION = 1\r\n"
+    )
     (t.VAULT / doc["runtime"]["name"]).write_bytes(RUNTIME)
     restored = {
         "ok": True,
@@ -196,6 +199,7 @@ def host(tmp_path, monkeypatch, capsys):
         owners=owners,
         modes=modes,
         timer=0,
+        erasure_modes=[],
         curl_error=False,
         report={
             "ok": True,
@@ -254,8 +258,11 @@ def host(tmp_path, monkeypatch, capsys):
                 "NoNewPrivileges=yes",
                 "ProtectSystem=strict",
             } <= set(args)
-            if args[-2] == "everything.erasure":
+            if "everything.erasure" in args:
                 assert args[-1] == str(h.db) and "--setenv=EVERYTHING_RECOVERED=1" in args
+                options = args[args.index("everything.erasure") + 1 : -1]
+                assert options in ([], ["--verify-current"])
+                h.erasure_modes.append("verify" if options else "reset")
                 if getattr(h, "bad_journal", False):
                     raise ValueError("erasure")
                 h.replayed = True
@@ -265,6 +272,7 @@ def host(tmp_path, monkeypatch, capsys):
         elif exe == "systemctl":
             assert h.replayed
             assert t.state()["phase"] in {"installed", "active"}
+            assert t.state()["consent_reset"] is True
             if "everything-backup.timer" in args:
                 rc = h.timer
             if "everything-backup.service" in args:
@@ -315,6 +323,31 @@ def test_drill_uses_isolated_probe_and_never_installs_or_starts_services(host):
         assert PRIVATE not in invocation.kwargs.get("data", b"")
 
 
+@pytest.mark.parametrize("source", [None, b"# legacy\n", b"HISTORICAL_CONSENT_VERSION = 10\n"])
+def test_old_signed_archives_are_drill_only(host, source):
+    files = host.doc["files"]
+    if source is None:
+        del files["everything/erasure.py"]
+    else:
+        files["everything/erasure.py"] = fmt.encode(source)
+    assert host.call("drill", host.packet(False))["phase"] == "drill"
+    host.t.run.reset_mock()
+    for action in ("activate", "stage-ha"):
+        assert host.call(action, host.packet(), error=True)["step"] == "erasure"
+        assert host.t.state() == {"phase": "empty"}
+        assert not (host.t.STATE / "ha-managed").exists()
+        assert not host.t.APP.exists() and not host.t.SECRETS.exists()
+    host.t.run.assert_not_called()
+
+
+def test_stage_ha_keeps_automatic_takeover_separate(host):
+    result = host.call("stage-ha", host.packet())
+    assert result["phase"] == "installed" and result["automatic"]
+    assert host.call("resume", error=True)["step"] == "automatic"
+    assert not host.erasure_modes
+    assert not any(c.args[0][0] == "systemctl" for c in host.t.run.call_args_list)
+
+
 def test_activate_then_resume_does_not_import_again_even_after_new_writes(host):
     h, t = host, host.t
     packet = h.packet()
@@ -326,8 +359,37 @@ def test_activate_then_resume_does_not_import_again_even_after_new_writes(host):
     h.db.write_bytes(b"new conversation")
     h.call("activate", packet, error=True)
     assert h.call("resume")["phase"] == "active"
+    assert h.erasure_modes == ["reset", "verify"]
     assert h.db.read_bytes() == b"new conversation"
     t.restore_runtime.assert_called_once()
+
+
+@pytest.mark.parametrize("problem", ["old_app", "unmarked", "invalid_flag"])
+def test_resume_rejects_unsupported_installed_app_or_unknown_reset_state(host, problem):
+    assert host.call("activate", host.packet())["phase"] == "active"
+    if problem == "old_app":
+        (host.t.APP / "everything/erasure.py").write_bytes(b"# legacy\n")
+    else:
+        state = host.t.state()
+        if problem == "unmarked":
+            del state["consent_reset"]
+        else:
+            state["consent_reset"] = 1
+        host.t.commit(state)
+    host.t.run.reset_mock()
+    assert host.call("resume", error=True)["step"] == "erasure"
+    host.t.run.assert_not_called()
+
+
+def test_resume_still_requires_current_ledger_without_resetting_grants(host):
+    assert host.call("activate", host.packet())["phase"] == "active"
+    host.t.run.reset_mock()
+    host.bad_journal = True
+    assert host.call("resume", error=True)["step"] == "erasure"
+    assert not any(c.args[0][0] == "systemctl" for c in host.t.run.call_args_list)
+    host.bad_journal = False
+    assert host.call("resume")["phase"] == "active"
+    assert host.erasure_modes == ["reset", "verify", "verify"]
 
 
 @pytest.mark.parametrize("phase", ["empty", "installing"])
@@ -390,6 +452,7 @@ def test_web_outage_leaves_installed_state_and_resume_preserves_database(host):
     host.db.write_bytes(b"later")
     host.curl_error = False
     assert host.call("resume")["phase"] == "active"
+    assert host.erasure_modes == ["reset", "verify"]
     assert host.db.read_bytes() == b"later"
 
 
@@ -500,6 +563,7 @@ def test_partial_start_can_resume_without_reinstalling(host, failed):
     host.timer = 0
     host.backup_exit = 0
     assert host.call("resume")["phase"] == "active"
+    assert host.erasure_modes == ["reset", "verify"]
     assert host.db.read_bytes() == b"messages accepted while partially online"
     host.t.restore_runtime.assert_called_once()
 
@@ -517,7 +581,9 @@ def test_missing_ledger_prevents_start_until_valid_resume(host):
     host.bad_journal = True
     assert host.call("activate", host.packet(), error=True)["step"] == "erasure"
     assert host.t.state()["phase"] == "installed"
+    assert host.t.state()["consent_reset"] is False
     assert not any(c.args[0][0] == "systemctl" for c in host.t.run.call_args_list)
     host.bad_journal = False
     assert host.call("resume")["phase"] == "active"
+    assert host.erasure_modes == ["reset", "reset"]
     assert b"EVERYTHING_RECOVERED=1" in (host.t.UNITS / "everything-mcp@.service").read_bytes()
